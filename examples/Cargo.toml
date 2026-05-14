@@ -42,6 +42,8 @@ members = [
   "regex/script",
   "rsa/program",
   "rsa/script",
+  "eth-block/program",
+  "eth-block/script",
   "rsp/program",
   "rsp/script",
   "secp256k1/program",

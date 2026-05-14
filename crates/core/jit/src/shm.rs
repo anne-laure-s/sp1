@@ -2,7 +2,7 @@
 
 use libc::{
     c_uint, c_void, ftruncate, madvise, sem_close, sem_open, sem_post, sem_t, sem_trywait,
-    sem_unlink, sem_wait, shm_open, shm_unlink, MADV_FREE, O_CREAT, O_RDWR, S_IRUSR, S_IWUSR,
+    sem_unlink, sem_wait, MADV_FREE, O_CREAT, O_RDWR, S_IRUSR, S_IWUSR,
 };
 use memmap2::{Mmap, MmapMut};
 use std::cmp::Reverse;
@@ -15,6 +15,20 @@ use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::sync::atomic::{fence, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+// Use /tmp/sp1shm/ instead of /dev/shm (POSIX shm) because the container's
+// /dev/shm is capped at 64 MiB while the ring buffers can be several GiB.
+const SHM_DIR: &str = "/tmp/sp1shm";
+
+fn ensure_shm_dir() {
+    std::fs::create_dir_all(SHM_DIR).ok();
+}
+
+// Convert a POSIX shm name (e.g. "/abc_t") to a file path under SHM_DIR.
+fn shm_file_path(posix_name: &str) -> CString {
+    let bare = posix_name.trim_start_matches('/');
+    CString::new(format!("{}/{}", SHM_DIR, bare)).unwrap()
+}
 
 // POSIX Shared Memory Trace Ring
 //
@@ -163,11 +177,11 @@ unsafe impl Sync for InnerRing {}
 impl Drop for InnerRing {
     fn drop(&mut self) {
         if self.is_owner {
-            let c_name = CString::new(self.name.clone()).unwrap();
+            let file_path = shm_file_path(&self.name);
             let c_fill = CString::new(format!("{}_filled", self.name)).unwrap();
             let c_empty = CString::new(format!("{}_empty", self.name)).unwrap();
             unsafe {
-                shm_unlink(c_name.as_ptr());
+                libc::unlink(file_path.as_ptr());
                 sem_unlink(c_fill.as_ptr());
                 sem_unlink(c_empty.as_ptr());
             }
@@ -276,15 +290,16 @@ impl ShmTraceRing {
         // Logic: ID -> Name conversion with suffix
         let base_name =
             if id.starts_with('/') { format!("{}_t", id) } else { format!("/{}_t", id) };
-        let c_name = CString::new(base_name.clone()).unwrap();
         let total_size = HEADER_SIZE + (capacity * aligned_size);
 
+        ensure_shm_dir();
+        let file_path = shm_file_path(&base_name);
         let fd = unsafe {
             if is_owner {
-                shm_unlink(c_name.as_ptr());
-                shm_open(c_name.as_ptr(), O_CREAT | O_RDWR, (S_IRUSR | S_IWUSR) as c_uint)
+                libc::unlink(file_path.as_ptr());
+                libc::open(file_path.as_ptr(), O_CREAT | O_RDWR, (S_IRUSR | S_IWUSR) as c_uint)
             } else {
-                shm_open(c_name.as_ptr(), O_RDWR, 0)
+                libc::open(file_path.as_ptr(), O_RDWR, 0)
             }
         };
         if fd < 0 {
@@ -619,14 +634,13 @@ impl ShmMemory {
     fn open_libc(id: &str, flags: libc::c_int, size: usize) -> io::Result<(File, String, bool)> {
         let name = format!("{}_m", id);
         let clean_name = if name.starts_with('/') { name } else { format!("/{}", name) };
-        let c_id = CString::new(clean_name.as_str())
-            .map_err(|e| Error::new(io::ErrorKind::InvalidInput, e))?;
+
+        ensure_shm_dir();
+        let file_path = shm_file_path(&clean_name);
 
         unsafe {
             let owner_flag = if flags & libc::O_CREAT != 0 { S_IRUSR | S_IWUSR } else { 0 };
-            // 1. shm_open
-            // Mode 0o666 = Read/Write for everyone.
-            let fd = shm_open(c_id.as_ptr(), flags, owner_flag as c_uint);
+            let fd = libc::open(file_path.as_ptr(), flags, owner_flag as c_uint);
             if fd < 0 {
                 return Err(Error::last_os_error());
             }
@@ -688,11 +702,9 @@ impl DerefMut for ShmMemory {
 impl Drop for ShmMemory {
     fn drop(&mut self) {
         if self.should_unlink {
-            // Ignore errors here (e.g., if it was already unlinked externally)
-            if let Ok(c_name) = CString::new(self.name.as_str()) {
-                unsafe {
-                    libc::shm_unlink(c_name.as_ptr());
-                }
+            let file_path = shm_file_path(&self.name);
+            unsafe {
+                libc::unlink(file_path.as_ptr());
             }
         }
         // self.file drops here, closing the FD automatically.

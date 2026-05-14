@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//root/.claude/**)",
+      "Bash(find /sp1/crates -name \"*.rs\" -type f -exec grep -l \"shape_from_record\\\\|CoreProofShape\" {} \\\\;)"
+    ]
+  }
+}

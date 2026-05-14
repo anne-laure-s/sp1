@@ -90,7 +90,15 @@ impl EnvProver {
         match prover.as_str() {
             "cpu" => Self::Cpu(CpuProver::new_with_opts(core_opts)),
             #[cfg(feature = "cuda")]
-            "cuda" => Self::Cuda(CudaProverBuilder::default().build()),
+            "cuda" => {
+                let mut builder = CudaProverBuilder::default();
+                if let Ok(id_str) = std::env::var("SP1_CUDA_DEVICE") {
+                    if let Ok(id) = id_str.trim().parse::<u32>() {
+                        builder = builder.with_device_id(id);
+                    }
+                }
+                Self::Cuda(builder.build())
+            }
             #[cfg(not(feature = "cuda"))]
             "cuda" => panic!("The CUDA prover requires the `cuda` feature to be enabled"),
             "mock" => Self::Mock(MockProver::new()),
