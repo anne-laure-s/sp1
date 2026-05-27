@@ -42,10 +42,10 @@ members = [
   "regex/script",
   "rsa/program",
   "rsa/script",
-  "eth-block/program",
-  "eth-block/script",
-  "rsp/program",
-  "rsp/script",
+  # "eth-block/program",
+  # "eth-block/script",
+  # "rsp/program",
+  # "rsp/script",
   "secp256k1/program",
   "secp256k1/script",
   "sha/program",
@@ -64,6 +64,10 @@ members = [
   "sha-bench/script",
 ]
 resolver = "2"
+
+[profile.release]
+debug = 2
+split-debuginfo = "off"
 
 [workspace.package]
 version = "1.1.0"

@@ -9,8 +9,8 @@ async fn main() {
     // Setup logging.
     sp1_sdk::utils::setup_logger();
 
-    // Create an input stream and write '500' to it.
-    let n = 700_000u32;
+    // Create an input stream and write '700000' to it.
+    let n = std::env::args().nth(1).unwrap_or_else(|| "200000".to_string()).parse::<u32>().unwrap();
 
     // The input stream that the program will read from using `sp1_zkvm::io::read`. Note that the
     // types of the elements in the input stream must match the types being read in the program.
@@ -21,16 +21,20 @@ async fn main() {
     let client = ProverClient::from_env().await;
 
     // Execute the program using the `ProverClient.execute` method, without generating a proof.
-    let (_, report) = client.execute(ELF, stdin.clone()).await.unwrap();
-    println!("executed program with {} cycles", report.total_instruction_count());
+    // let (_, report) = client.execute(ELF, stdin.clone()).await.unwrap();
+    // println!("executed program with {} cycles", report.total_instruction_count());
 
-    println!("Report {:?}", report);
+    // println!("Report {:?}", report);
 
     // Generate the proof for the given program and input.
     let pk = client.setup(ELF).await.unwrap();
     let mut proof = client.prove(&pk, stdin.clone()).core().await.unwrap();
 
     println!("generated proof");
+                                                                                                                     
+    let proof_bytes = bincode::serialize(&proof).unwrap().len();                                              
+    println!("proof size: {} bytes ({:.1} KiB)", proof_bytes, proof_bytes as f64 / 1024.0);                          
+                                                                                              
 
     // Read and verify the output.
     //
@@ -58,5 +62,5 @@ async fn main() {
 }
 
 // generated proof
-// a: 5965
-// b: 3651
+// a: 4208
+// b: 6278

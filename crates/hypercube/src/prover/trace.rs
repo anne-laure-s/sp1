@@ -6,6 +6,7 @@ use std::{
     future::Future,
     ops::{Deref, DerefMut},
     sync::Arc,
+    time::Instant,
 };
 use tracing::Instrument;
 
@@ -132,6 +133,7 @@ impl<F: Field, A: MachineAir<F>> TraceGenerator<F, A, CpuBackend>
         let airs = self.machine.chips().to_vec();
         let (tx, rx) = oneshot::channel();
         // Spawn a rayon task to generate the traces on the CPU.
+        let tracegen_start = Instant::now();
         slop_futures::rayon::spawn(move || {
             let chips_and_traces = airs
                 .into_par_iter()
@@ -152,6 +154,8 @@ impl<F: Field, A: MachineAir<F>> TraceGenerator<F, A, CpuBackend>
         });
         // Wait for the traces to be generated and copy them to the target backend.
         let (chips_and_traces, public_values) = rx.await.unwrap();
+        let tracegen_secs = tracegen_start.elapsed().as_secs_f64();
+        tracing::info!(tracegen_secs, num_chips = chips_and_traces.len(), "trace generation done");
 
         let chip_set = chips_and_traces.keys().cloned().collect::<BTreeSet<_>>();
         let shard_chips = self.machine.smallest_cluster(&chip_set).unwrap().clone();
@@ -259,6 +263,7 @@ impl<F: Field, A: MachineAir<F>> TraceGenerator<F, A, CpuBackend>
     ) -> TraceData<F, A, CpuBackend> {
         let airs = self.machine.chips().to_vec();
         let (tx, rx) = oneshot::channel();
+        let tracegen_start = Instant::now();
         // Spawn a rayon task to generate the traces on the CPU.
         slop_futures::rayon::spawn(move || {
             let named_preprocessed_traces = airs
@@ -288,6 +293,8 @@ impl<F: Field, A: MachineAir<F>> TraceGenerator<F, A, CpuBackend>
         });
         // Wait for the traces to be generated and copy them to the target backend.
         let (named_preprocessed_traces, chips_and_traces, public_values) = rx.await.unwrap();
+        let tracegen_secs = tracegen_start.elapsed().as_secs_f64();
+        tracing::info!(tracegen_secs, num_chips = chips_and_traces.len(), "trace generation done");
 
         let chip_set = chips_and_traces.keys().cloned().collect::<BTreeSet<_>>();
         let shard_chips = self.machine.smallest_cluster(&chip_set).unwrap().clone();

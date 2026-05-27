@@ -125,10 +125,11 @@ impl<GC: IopCtx, SC: ShardContext<GC>> LogUpGkrVerifier<GC, SC> {
         let beta_seed_dim =
             max(max_interaction_arity, max_interaction_kinds_values).next_power_of_two().ilog2();
 
-        // Check proof of work (grinding to find a number that hashes to have
-        // `GKR_GRINDING_BITS` zeroes at the beginning).
-        if !challenger.check_witness(GKR_GRINDING_BITS, *witness) {
-            return Err(LogupGkrVerificationError::Pow);
+        {
+            let _span = tracing::info_span!("pow check").entered();
+            if !challenger.check_witness(GKR_GRINDING_BITS, *witness) {
+                return Err(LogupGkrVerificationError::Pow);
+            }
         }
 
         let alpha = challenger.sample_ext_element::<GC::EF>();
@@ -191,60 +192,71 @@ impl<GC: IopCtx, SC: ShardContext<GC>> LogUpGkrVerifier<GC, SC> {
         let first_eval_point = challenger.sample_point::<GC::EF>(initial_number_of_variables);
 
         // Follow the GKR protocol layer by layer.
-        let mut numerator_eval = numerator.blocking_eval_at(&first_eval_point)[0];
-        let mut denominator_eval = denominator.blocking_eval_at(&first_eval_point)[0];
+        let (mut numerator_eval, mut denominator_eval) = {
+            let _span = tracing::info_span!("eval circuit output").entered();
+            (
+                numerator.blocking_eval_at(&first_eval_point)[0],
+                denominator.blocking_eval_at(&first_eval_point)[0],
+            )
+        };
         let mut eval_point = first_eval_point;
 
         if round_proofs.len() + 1 != max_log_row_count {
             return Err(LogupGkrVerificationError::InvalidShape);
         }
 
-        for (i, round_proof) in round_proofs.iter().enumerate() {
-            // Get the batching challenge for combining the claims.
-            let lambda = challenger.sample_ext_element::<GC::EF>();
-            // Check that the claimed sum is consistent with the previous round values.
-            let expected_claim = numerator_eval * lambda + denominator_eval;
-            if round_proof.sumcheck_proof.claimed_sum != expected_claim {
-                return Err(LogupGkrVerificationError::InconsistentSumcheckClaim(i));
-            }
-            // Verify the sumcheck proof.
-            partially_verify_sumcheck_proof(
-                &round_proof.sumcheck_proof,
-                challenger,
-                i + number_of_interaction_variables as usize + 1,
-                3,
-            )?;
-            // Verify that the evaluation claim is consistent with the prover messages.
-            let (point, final_eval) = round_proof.sumcheck_proof.point_and_eval.clone();
-            let eq_eval = Mle::full_lagrange_eval(&point, &eval_point);
-            let numerator_sumcheck_eval = round_proof.numerator_0 * round_proof.denominator_1
-                + round_proof.numerator_1 * round_proof.denominator_0;
-            let denominator_sumcheck_eval = round_proof.denominator_0 * round_proof.denominator_1;
-            let expected_final_eval =
-                eq_eval * (numerator_sumcheck_eval * lambda + denominator_sumcheck_eval);
-            if final_eval != expected_final_eval {
-                return Err(LogupGkrVerificationError::InconsistentEvaluation(i));
-            }
+        {
+            let num_rounds = round_proofs.len();
+            let _span = tracing::info_span!("GKR sumcheck rounds", num_rounds).entered();
+            for (i, round_proof) in round_proofs.iter().enumerate() {
+                // Get the batching challenge for combining the claims.
+                let lambda = challenger.sample_ext_element::<GC::EF>();
+                // Check that the claimed sum is consistent with the previous round values.
+                let expected_claim = numerator_eval * lambda + denominator_eval;
+                if round_proof.sumcheck_proof.claimed_sum != expected_claim {
+                    return Err(LogupGkrVerificationError::InconsistentSumcheckClaim(i));
+                }
+                // Verify the sumcheck proof.
+                partially_verify_sumcheck_proof(
+                    &round_proof.sumcheck_proof,
+                    challenger,
+                    i + number_of_interaction_variables as usize + 1,
+                    3,
+                )?;
+                // Verify that the evaluation claim is consistent with the prover messages.
+                let (point, final_eval) = round_proof.sumcheck_proof.point_and_eval.clone();
+                let eq_eval = Mle::full_lagrange_eval(&point, &eval_point);
+                let numerator_sumcheck_eval = round_proof.numerator_0 * round_proof.denominator_1
+                    + round_proof.numerator_1 * round_proof.denominator_0;
+                let denominator_sumcheck_eval =
+                    round_proof.denominator_0 * round_proof.denominator_1;
+                let expected_final_eval =
+                    eq_eval * (numerator_sumcheck_eval * lambda + denominator_sumcheck_eval);
+                if final_eval != expected_final_eval {
+                    return Err(LogupGkrVerificationError::InconsistentEvaluation(i));
+                }
 
-            // Observe the prover message.
-            challenger.observe_ext_element(round_proof.numerator_0);
-            challenger.observe_ext_element(round_proof.numerator_1);
-            challenger.observe_ext_element(round_proof.denominator_0);
-            challenger.observe_ext_element(round_proof.denominator_1);
+                // Observe the prover message.
+                challenger.observe_ext_element(round_proof.numerator_0);
+                challenger.observe_ext_element(round_proof.numerator_1);
+                challenger.observe_ext_element(round_proof.denominator_0);
+                challenger.observe_ext_element(round_proof.denominator_1);
 
-            // Get the evaluation point for the claims of the next round.
-            eval_point = round_proof.sumcheck_proof.point_and_eval.0.clone();
-            // Sample the last coordinate and add to the point.
-            let last_coordinate = challenger.sample_ext_element::<GC::EF>();
-            eval_point.add_dimension_back(last_coordinate);
-            // Update the evaluation of the numerator and denominator at the last coordinate.
-            numerator_eval = round_proof.numerator_0
-                + (round_proof.numerator_1 - round_proof.numerator_0) * last_coordinate;
-            denominator_eval = round_proof.denominator_0
-                + (round_proof.denominator_1 - round_proof.denominator_0) * last_coordinate;
-        }
+                // Get the evaluation point for the claims of the next round.
+                eval_point = round_proof.sumcheck_proof.point_and_eval.0.clone();
+                // Sample the last coordinate and add to the point.
+                let last_coordinate = challenger.sample_ext_element::<GC::EF>();
+                eval_point.add_dimension_back(last_coordinate);
+                // Update the evaluation of the numerator and denominator at the last coordinate.
+                numerator_eval = round_proof.numerator_0
+                    + (round_proof.numerator_1 - round_proof.numerator_0) * last_coordinate;
+                denominator_eval = round_proof.denominator_0
+                    + (round_proof.denominator_1 - round_proof.denominator_0) * last_coordinate;
+            }
+        } // end GKR sumcheck rounds span
 
         // Verify that the last layer evaluations are consistent with the evaluations of the traces.
+        let _span = tracing::info_span!("verify last layer").entered();
         let (interaction_point, trace_point) =
             eval_point.split_at(number_of_interaction_variables as usize);
         // Assert that the number of trace variables matches the expected one.

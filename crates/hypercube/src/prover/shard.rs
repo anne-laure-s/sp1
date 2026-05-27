@@ -1,7 +1,7 @@
 use derive_where::derive_where;
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
-use slop_air::Air;
+use slop_air::{Air, BaseAir};
 use slop_algebra::{AbstractField, Field};
 use slop_alloc::{Backend, CanCopyFromRef, CpuBackend};
 use slop_challenger::{CanObserve, FieldChallenger, IopCtx, VariableLengthChallenger};
@@ -18,9 +18,14 @@ use std::{
     fmt::Debug,
     future::Future,
     iter::once,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+    time::Instant,
 };
-use thousands::Separable;
+
+static SHARD_COUNTER: AtomicUsize = AtomicUsize::new(0);
 use tracing::Instrument;
 
 use crate::{
@@ -230,6 +235,24 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: MultilinearPcsProver<GC, PcsProof<GC, 
     }
 }
 
+/// Returns the current resident set size of the process in MiB, parsed from /proc/self/status.
+#[cfg(target_os = "linux")]
+fn rss_mib() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        if line.starts_with("VmRSS:") {
+            let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+            return Some(kb / 1024);
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+fn rss_mib() -> Option<u64> {
+    None
+}
+
 impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>> AirProver<GC, SC>
     for ShardProver<GC, SC, C>
 {
@@ -295,13 +318,13 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>> A
             .inner
             .trace_generator
             .generate_traces(program, record, self.max_log_row_count(), prover_permits)
-            .instrument(tracing::debug_span!("generate full traces"))
+            .instrument(tracing::info_span!("generate full traces"))
             .await;
 
         let TraceData { preprocessed_traces, main_trace_data } = trace_data;
 
         let (pk, vk) = {
-            let _span = tracing::debug_span!("setup_from_preprocessed_data_and_traces").entered();
+            let _span = tracing::info_span!("setup_from_preprocessed_data_and_traces").entered();
             self.setup_from_preprocessed_data_and_traces(
                 pc_start,
                 initial_global_cumulative_sum,
@@ -323,7 +346,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>> A
 
         let prover = self.clone();
         let (shard_proof, permit) = tokio::task::spawn_blocking(move || {
-            let _span = tracing::debug_span!("prove shard with data").entered();
+            let _span = tracing::info_span!("prove shard with data").entered();
             prover.prove_shard_with_data(shard_data, challenger)
         })
         .await
@@ -346,14 +369,14 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>> A
             .inner
             .trace_generator
             .generate_main_traces(record, self.max_log_row_count(), prover_permits)
-            .instrument(tracing::debug_span!("generate main traces"))
+            .instrument(tracing::info_span!("generate main traces"))
             .await;
 
         let shard_data = ShardData { pk, main_trace_data };
 
         let prover = self.clone();
         tokio::task::spawn_blocking(move || {
-            let _span = tracing::debug_span!("prove shard with data").entered();
+            let _span = tracing::info_span!("prove shard with data").entered();
             prover.prove_shard_with_data(shard_data, challenger)
         })
         .await
@@ -493,6 +516,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
 
         let mut zerocheck_polys = Vec::new();
         let mut chip_sumcheck_claims = Vec::new();
+        let mut chip_zerocheck_parts = Vec::new();
 
         let LogUpEvaluations { point: gkr_point, chip_openings } = logup_evaluations;
 
@@ -505,6 +529,12 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
 
             let main_trace = traces.get(air.name()).unwrap().clone();
             let num_real_entries = main_trace.num_real_entries();
+            chip_zerocheck_parts.push(format!(
+                "{}({}c,{}r)",
+                air.name(),
+                num_constraints,
+                num_real_entries
+            ));
 
             let threshold_point =
                 Point::from_usize(num_real_entries, self.inner.pcs_prover.max_log_row_count + 1);
@@ -598,6 +628,9 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
         // Same lambda for the RLC of the zerocheck polynomials.
         let lambda = challenger.sample_ext_element::<GC::EF>();
 
+        let chip_zerocheck_summary = chip_zerocheck_parts.join(", ");
+        tracing::info!(%chip_zerocheck_summary, "zerocheck chip contributions");
+
         // Compute the sumcheck proof for the zerocheck polynomials.
         let (partial_sumcheck_proof, component_poly_evals) = reduce_sumcheck_to_evaluation(
             zerocheck_polys,
@@ -657,26 +690,34 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
 
         // Log the shard data.
         let mut total_number_of_cells = 0;
-        tracing::debug!("Proving shard");
+        let mut real_trace_cells: usize = 0;
         for (chip, trace) in shard_chips.iter().zip_eq(traces.values()) {
             let height = trace.num_real_entries();
             let stats = ChipStatistics::new(chip, height);
             tracing::debug!("{}", stats);
             total_number_of_cells += stats.total_number_of_cells();
+            real_trace_cells += chip.width() * height;
         }
 
-        tracing::debug!(
-            "Total number of cells: {}, number of variables: {}",
-            total_number_of_cells.separate_with_underscores(),
-            total_number_of_cells.next_power_of_two().ilog2(),
-        );
+        let num_vars = total_number_of_cells.next_power_of_two().ilog2();
+        let chip_summary = shard_chips
+            .iter()
+            .zip_eq(traces.values())
+            .map(|(chip, trace)| format!("{}({})", chip.air.name(), trace.num_real_entries()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let shard_index = SHARD_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let density_pct = (real_trace_cells * 100) >> num_vars;
+        let rss_start = rss_mib();
+        let prove_start = Instant::now();
+        tracing::info!(shard_index, num_vars, real_trace_cells, density_pct, %chip_summary, rss_mib = rss_start, "proving shard");
 
         // Observe the public values.
         challenger.observe_constant_length_slice(&public_values);
 
         // Commit to the traces.
         let (main_commit, main_data) = {
-            let _span = tracing::debug_span!("commit traces").entered();
+            let _span = tracing::info_span!("commit traces").entered();
             self.commit_traces(&traces)
         };
         // Observe the commitments.
@@ -694,7 +735,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
         }
 
         let logup_gkr_proof = {
-            let _span = tracing::debug_span!("logup gkr proof").entered();
+            let _span = tracing::info_span!("logup gkr proof").entered();
             self.inner.logup_gkr_prover.prove_logup_gkr(
                 &shard_chips,
                 &pk.preprocessed_data.preprocessed_traces,
@@ -720,7 +761,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
 
         // Generate the zerocheck proof.
         let (shard_open_values, zerocheck_partial_sumcheck_proof) = {
-            let _span = tracing::debug_span!("zerocheck").entered();
+            let _span = tracing::info_span!("zerocheck").entered();
             self.zerocheck(
                 &shard_chips,
                 pk.preprocessed_data.preprocessed_traces.clone(),
@@ -767,7 +808,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
 
         // Generate the evaluation proof.
         let evaluation_proof = {
-            let _span = tracing::debug_span!("prove evaluation claims").entered();
+            let _span = tracing::info_span!("prove evaluation claims").entered();
             self.inner
                 .pcs_prover
                 .prove_trusted_evaluations(
@@ -778,6 +819,18 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
                 )
                 .unwrap()
         };
+
+        let elapsed_secs = prove_start.elapsed().as_secs_f64();
+        #[allow(clippy::cast_precision_loss)]
+        let cells_per_sec = (real_trace_cells as f64 / elapsed_secs) as u64;
+        let rss_end = rss_mib();
+        tracing::info!(
+            elapsed_secs,
+            cells_per_sec,
+            rss_mib = rss_end,
+            rss_delta_mib = rss_end.zip(rss_start).map(|(e, s)| e as i64 - s as i64),
+            "shard proved"
+        );
 
         let proof = ShardProof {
             main_commitment: main_commit,

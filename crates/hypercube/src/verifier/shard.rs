@@ -452,6 +452,8 @@ where {
 
         let max_log_row_count = self.jagged_pcs_verifier.max_log_row_count;
 
+        let validate_span = tracing::info_span!("validate shard proof shape").entered();
+
         if public_values.len() != PROOF_MAX_NUM_PVS
             || public_values.len() < self.machine.num_pv_elts()
         {
@@ -583,26 +585,34 @@ where {
             }
         }
 
+        drop(validate_span);
+
         // Verify the logup GKR proof.
-        LogUpGkrVerifier::<GC, SC>::verify_logup_gkr(
-            &shard_chips,
-            &degrees,
-            max_log_row_count,
-            logup_gkr_proof,
-            public_values,
-            challenger,
-        )
-        .map_err(ShardVerifierError::GkrVerificationFailed)?;
+        {
+            let _span = tracing::info_span!("verify logup GKR").entered();
+            LogUpGkrVerifier::<GC, SC>::verify_logup_gkr(
+                &shard_chips,
+                &degrees,
+                max_log_row_count,
+                logup_gkr_proof,
+                public_values,
+                challenger,
+            )
+            .map_err(ShardVerifierError::GkrVerificationFailed)?;
+        }
 
         // Verify the zerocheck proof.
-        self.verify_zerocheck(
-            &shard_chips,
-            opened_values,
-            &logup_gkr_proof.logup_evaluations,
-            proof,
-            public_values,
-            challenger,
-        )?;
+        {
+            let _span = tracing::info_span!("verify zerocheck").entered();
+            self.verify_zerocheck(
+                &shard_chips,
+                opened_values,
+                &logup_gkr_proof.logup_evaluations,
+                proof,
+                public_values,
+                challenger,
+            )?;
+        }
 
         // Verify the opening proof.
         // `preprocessed_openings_for_proof` is `Vec` of preprocessed `AirOpenedValues` of chips.
@@ -649,15 +659,18 @@ where {
             })
             .collect::<Vec<_>>();
 
-        self.jagged_pcs_verifier
-            .verify_trusted_evaluations(
-                &commitments,
-                zerocheck_proof.point_and_eval.0.clone(),
-                flattened_openings.as_slice(),
-                evaluation_proof,
-                challenger,
-            )
-            .map_err(ShardVerifierError::InvalidopeningArgument)?;
+        {
+            let _span = tracing::info_span!("verify PCS evaluation proof").entered();
+            self.jagged_pcs_verifier
+                .verify_trusted_evaluations(
+                    &commitments,
+                    zerocheck_proof.point_and_eval.0.clone(),
+                    flattened_openings.as_slice(),
+                    evaluation_proof,
+                    challenger,
+                )
+                .map_err(ShardVerifierError::InvalidopeningArgument)?;
+        }
 
         let [mut preprocessed_row_counts, mut main_row_counts]: [Vec<usize>; 2] = proof
             .evaluation_proof

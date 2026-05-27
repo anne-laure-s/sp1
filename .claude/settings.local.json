@@ -2,7 +2,20 @@
   "permissions": {
     "allow": [
       "Read(//root/.claude/**)",
-      "Bash(find /sp1/crates -name \"*.rs\" -type f -exec grep -l \"shape_from_record\\\\|CoreProofShape\" {} \\\\;)"
+      "Bash(find /sp1/crates -name \"*.rs\" -type f -exec grep -l \"shape_from_record\\\\|CoreProofShape\" {} \\\\;)",
+      "Bash(git -C /sp1 log --all --oneline -- examples/fibonacci/script/src/main.rs)",
+      "Bash(git -C /sp1 log --all --oneline -- examples/keccak/script/src/main.rs)",
+      "Bash(git -C /sp1 show a7dd98bb5 -- examples/keccak/script/src/main.rs)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo fmt *)",
+      "Bash(grep -v \"^$\")",
+      "Bash(cargo build *)",
+      "Bash(PROTOC=/tmp/fake_protoc.sh cargo build --release -p fibonacci-script)",
+      "Bash(SP1_SKIP_PROGRAM_BUILD=true PROTOC=/tmp/fake_protoc.sh cargo build --release -p fibonacci-script)",
+      "Bash(RUST_LOG=info /sp1/examples/target/release/fibonacci-script 100000)",
+      "Bash(RUST_LOG=info /sp1/examples/target/release/fibonacci-script *)",
+      "Bash(grep -E \"\\\\.\\(rs\\)$\")",
+      "Bash(find /sp1 -name \"*.rs\" -exec grep -l \"RowMajorMatrixView\" {} \\\\;)"
     ]
   }
 }

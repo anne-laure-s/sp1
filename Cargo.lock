@@ -6142,6 +6142,7 @@ dependencies = [
  "slop-multilinear",
  "slop-tensor",
  "thiserror 1.0.69",
+ "tracing",
 ]
 
 [[package]]
@@ -6396,6 +6397,7 @@ dependencies = [
  "slop-multilinear",
  "slop-tensor",
  "thiserror 1.0.69",
+ "tracing",
 ]
 
 [[package]]

@@ -50,7 +50,10 @@ impl ProverSemaphore {
     #[inline]
     pub async fn acquire(self) -> Result<ProverPermit, ProverAcquireError> {
         let span = tracing::Span::current();
+        let wait_start = tokio::time::Instant::now();
         let permit = self.sem.acquire_owned().await?;
+        let wait_secs = wait_start.elapsed().as_secs_f64();
+        tracing::info!(wait_secs, "semaphore acquired");
         let time = tokio::time::Instant::now();
         Ok(ProverPermit { permit, span, time })
     }
@@ -59,7 +62,10 @@ impl ProverSemaphore {
     #[inline]
     pub async fn acquire_many(self, n: u32) -> Result<ProverPermit, ProverAcquireError> {
         let span = tracing::Span::current();
+        let wait_start = tokio::time::Instant::now();
         let permit = self.sem.acquire_many_owned(n).await?;
+        let wait_secs = wait_start.elapsed().as_secs_f64();
+        tracing::info!(wait_secs, "semaphore acquired");
         let time = tokio::time::Instant::now();
         Ok(ProverPermit { permit, span, time })
     }

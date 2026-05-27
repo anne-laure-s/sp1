@@ -81,11 +81,14 @@ where
                 .map(|mle| mle.num_non_zero_entries() * mle.num_polynomials())
                 .sum::<usize>();
 
-        let interleaved_mles = interleave_multilinears_with_fixed_rate(
-            self.batch_size,
-            multilinears,
-            self.log_stacking_height,
-        );
+        let interleaved_mles = {
+            let _span = tracing::info_span!("interleave").entered();
+            interleave_multilinears_with_fixed_rate(
+                self.batch_size,
+                multilinears,
+                self.log_stacking_height,
+            )
+        };
         let (commit, pcs_batch_data) =
             self.basefold_prover.commit_mles(interleaved_mles.clone())?;
         let prover_data = StackedBasefoldProverData { pcs_batch_data, interleaved_mles };

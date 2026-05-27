@@ -26,10 +26,10 @@ slop-fri = { workspace = true }
 slop-bn254 = { workspace = true }
 itertools = { workspace = true }
 rand = { workspace = true }
+tracing = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 derive-where = { workspace = true }
-
 
 [dev-dependencies]
 futures = { workspace = true }

@@ -470,13 +470,16 @@ impl SP1Verifier {
 
         // Verify the shard proofs.
         for (i, shard_proof) in proof.0.iter().enumerate() {
-            let span = tracing::debug_span!("Verify shard proof", i, n = proof.0.len()).entered();
-            let mut challenger = self.core.challenger();
-            vk.observe_into(&mut challenger);
+            let _span = tracing::info_span!("verify shard proof", i, n = proof.0.len()).entered();
+            let mut challenger = {
+                let _s = tracing::info_span!("init challenger").entered();
+                let mut c = self.core.challenger();
+                vk.observe_into(&mut c);
+                c
+            };
             self.core
                 .verify_shard(vk, shard_proof, &mut challenger)
                 .map_err(MachineVerifierError::InvalidShardProof)?;
-            span.exit();
         }
 
         Ok(())

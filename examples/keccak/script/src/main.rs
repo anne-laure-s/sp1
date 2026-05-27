@@ -8,10 +8,19 @@ async fn main() {
     // Generate proof.
     sp1_sdk::utils::setup_logger();
 
-    let stdin = SP1Stdin::new();
+    let n = std::env::args().nth(1).unwrap_or_else(|| "200".to_string()).parse::<u32>().unwrap();
+    let mut stdin = SP1Stdin::new();
+    stdin.write(&n);
     let client = ProverClient::from_env().await;
+    // Execute the program using the `ProverClient.execute` method, without generating a proof.
+    // let (_, report) = client.execute(ELF, stdin.clone()).await.unwrap();
+    // println!("executed program with {} cycles", report.total_instruction_count());
+
     let pk = client.setup(ELF).await.expect("setup failed");
     let proof = client.prove(&pk, stdin).core().await.expect("proving failed");
+
+    let proof_bytes = bincode::serialize(&proof).unwrap().len();
+    println!("proof size: {} bytes ({:.1} KiB)", proof_bytes, proof_bytes as f64 / 1024.0);
 
     // Verify proof.
     client.verify(&proof, pk.verifying_key(), None).expect("verification failed");

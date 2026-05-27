@@ -42,7 +42,9 @@ impl<GC: IopCtx, SC: ShardContext<GC>> GkrProverImpl<GC, SC> {
         let mut numerator_eval = numerator_value;
         let mut denominator_eval = denominator_value;
         let mut eval_point = eval_point;
+        let mut num_layers = 0usize;
         while let Some(layer) = circuit.next_layer() {
+            num_layers += 1;
             let round_proof =
                 prove_gkr_round(layer, &eval_point, numerator_eval, denominator_eval, challenger);
             // Observe the prover message.
@@ -63,6 +65,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>> GkrProverImpl<GC, SC> {
             // Add the round proof to the total
             round_proofs.push(round_proof);
         }
+        tracing::info!(num_layers, "GKR circuit proved");
         (eval_point, round_proofs)
     }
 
@@ -133,7 +136,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>> GkrProverImpl<GC, SC> {
 
         // Run the GKR circuit and get the output.
         let (output, circuit) = {
-            let _span = tracing::debug_span!("generate GKR circuit").entered();
+            let _span = tracing::info_span!("generate GKR circuit").entered();
             self.trace_generator.generate_gkr_circuit(
                 chips,
                 preprocessed_traces.clone(),
@@ -143,6 +146,13 @@ impl<GC: IopCtx, SC: ShardContext<GC>> GkrProverImpl<GC, SC> {
                 beta_seed,
             )
         };
+
+        tracing::info!(
+            num_interactions,
+            num_interaction_variables,
+            initial_num_vars = num_interaction_variables + 1,
+            "GKR circuit stats"
+        );
 
         let LogUpGkrOutput { numerator, denominator } = &output;
 
@@ -166,7 +176,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>> GkrProverImpl<GC, SC> {
         let first_denominator_eval = denominator.eval_at_eq(&first_point_eq).to_host().unwrap()[0];
 
         let (eval_point, round_proofs) = {
-            let _span = tracing::debug_span!("prove GKR circuit").entered();
+            let _span = tracing::info_span!("prove GKR circuit").entered();
             self.prove_gkr_circuit(
                 first_numerator_eval,
                 first_denominator_eval,

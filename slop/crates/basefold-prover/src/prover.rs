@@ -83,15 +83,17 @@ impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, P: ComputeTcsOpenings<GC, Cp
     where
         M: OwnedBorrow<Mle<GC::F>>,
     {
-        // Encode the guts of the mle via Reed-Solomon encoding.
+        let encoded_messages = {
+            let _span = tracing::info_span!("encode").entered();
+            self.encoder.encode_batch(mles.clone()).unwrap()
+        };
 
-        let encoded_messages = self.encoder.encode_batch(mles.clone()).unwrap();
-
-        // Commit to the encoded messages.
-        let (commitment, tcs_prover_data) = self
-            .tcs_prover
-            .commit_tensors(encoded_messages.clone())
-            .map_err(BaseFoldConfigProverError::<GC, P>::TcsCommitError)?;
+        let (commitment, tcs_prover_data) = {
+            let _span = tracing::info_span!("tensor commit").entered();
+            self.tcs_prover
+                .commit_tensors(encoded_messages.clone())
+                .map_err(BaseFoldConfigProverError::<GC, P>::TcsCommitError)?
+        };
 
         Ok((commitment, BasefoldProverData { encoded_messages, tcs_prover_data }))
     }
@@ -123,8 +125,10 @@ impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, P: ComputeTcsOpenings<GC, Cp
         let batch_grinding_witness = challenger.grind(BATCH_GRINDING_BITS);
 
         // Sample batching coefficients via partial Lagrange basis.
+        let num_mles = mles.len();
         let total_len = mles.iter().map(|mle| mle.num_polynomials()).sum::<usize>();
         let num_batching_variables = total_len.next_power_of_two().ilog2();
+        tracing::info!(num_mles, total_len, num_batching_variables, "FRI batching");
         let batching_point = challenger.sample_point::<GC::EF>(num_batching_variables);
 
         let batching_coefficients = partial_lagrange_blocking(&batching_point);
@@ -159,6 +163,8 @@ impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, P: ComputeTcsOpenings<GC, Cp
         // because it is determined by the heights of the codewords and the log_blowup, but we
         // observe it here for extra security.
         challenger.observe(GC::F::from_canonical_usize(eval_point.dimension()));
+        let _commit_span =
+            tracing::info_span!("FRI commit phase", rounds = eval_point.dimension()).entered();
         for _ in 0..eval_point.dimension() {
             // Compute claims for `g(X_0, X_1, ..., X_{d-1}, 0)` and `g(X_0, X_1, ..., X_{d-1}, 1)`.
             let last_coord = eval_point.remove_last_coordinate();
@@ -187,11 +193,14 @@ impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, P: ComputeTcsOpenings<GC, Cp
 
         let final_poly = fri_prover.final_poly(current_codeword);
         challenger.observe_ext_element(final_poly);
+        drop(_commit_span);
 
         let fri_config = self.encoder.config();
         let pow_bits = fri_config.proof_of_work_bits;
         let pow_witness = challenger.grind(pow_bits);
         // FRI Query Phase.
+        let _query_span =
+            tracing::info_span!("FRI query phase", num_queries = fri_config.num_queries).entered();
         let query_indices: Vec<usize> = (0..fri_config.num_queries)
             .map(|_| challenger.sample_bits(log_len as usize + fri_config.log_blowup()))
             .collect();

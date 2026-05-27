@@ -165,7 +165,7 @@ where {
         // Verify the shard proofs.
         for (i, shard_proof) in proof.shard_proofs.iter().enumerate() {
             let mut challenger = challenger.clone();
-            let span = tracing::debug_span!("verify shard", i).entered();
+            let span = tracing::info_span!("verify shard", i).entered();
             self.verify_shard(vk, shard_proof, &mut challenger)
                 .map_err(MachineVerifierError::InvalidShardProof)?;
             span.exit();

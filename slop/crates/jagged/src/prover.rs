@@ -168,12 +168,11 @@ impl<GC: IopCtx, Proof, C: MultilinearPcsProver<GC, Proof>> JaggedProver<GC, Pro
         >,
         challenger: &mut GC::Challenger,
     ) -> ProveTrustedEvaluationsResult<GC, C, Proof> {
-        let num_col_variables = prover_data
-            .iter()
-            .map(|data| data.column_counts.iter().sum::<usize>())
-            .sum::<usize>()
-            .next_power_of_two()
-            .ilog2();
+        let total_polynomials: usize =
+            prover_data.iter().map(|data| data.column_counts.iter().sum::<usize>()).sum::<usize>();
+        let num_col_variables = total_polynomials.next_power_of_two().ilog2();
+        let num_rounds = prover_data.len();
+        tracing::info!(total_polynomials, num_col_variables, num_rounds, "jagged PCS stats");
         let z_col = (0..num_col_variables)
             .map(|_| challenger.sample_ext_element::<GC::EF>())
             .collect::<Point<_>>();
@@ -243,7 +242,7 @@ impl<GC: IopCtx, Proof, C: MultilinearPcsProver<GC, Proof>> JaggedProver<GC, Pro
             .collect::<Rounds<_>>();
 
         let sumcheck_poly = {
-            let _span = tracing::debug_span!("create jagged sumcheck poly").entered();
+            let _span = tracing::info_span!("create jagged sumcheck poly").entered();
             jagged_sumcheck_poly(
                 all_mles.clone(),
                 &params,
@@ -274,7 +273,7 @@ impl<GC: IopCtx, Proof, C: MultilinearPcsProver<GC, Proof>> JaggedProver<GC, Pro
         let final_eval_point = sumcheck_proof.point_and_eval.0.clone();
 
         let jagged_eval_proof = {
-            let _span = tracing::debug_span!("jagged evaluation proof").entered();
+            let _span = tracing::info_span!("jagged evaluation proof").entered();
             self.jagged_eval_prover.prove_jagged_evaluation(
                 &params,
                 &z_row,
@@ -298,7 +297,7 @@ impl<GC: IopCtx, Proof, C: MultilinearPcsProver<GC, Proof>> JaggedProver<GC, Pro
             prover_data.into_iter().map(|data| data.pcs_prover_data).collect::<Rounds<_>>();
 
         let pcs_proof = {
-            let _span = tracing::debug_span!("Dense PCS evaluation proof").entered();
+            let _span = tracing::info_span!("Dense PCS evaluation proof").entered();
             self.pcs_prover
                 .prove_untrusted_evaluation(
                     final_eval_point,
