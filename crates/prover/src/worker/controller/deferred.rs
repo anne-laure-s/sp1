@@ -3,10 +3,7 @@ use std::borrow::Borrow;
 use serde::{Deserialize, Serialize};
 use slop_algebra::{AbstractField, PrimeField32};
 
-use sp1_hypercube::{
-    air::{ShardRange, POSEIDON_NUM_WORDS},
-    MerkleProof, SP1PcsProofInner, SP1RecursionProof,
-};
+use sp1_hypercube::{air::ShardRange, MerkleProof, SP1PcsProofInner, SP1RecursionProof};
 use sp1_primitives::{hash_deferred_proof, SP1Field, SP1GlobalContext};
 use sp1_prover_types::{Artifact, ArtifactClient, TaskType};
 use sp1_recursion_circuit::machine::SP1ShapedWitnessValues;
@@ -24,7 +21,7 @@ use crate::{
 pub struct SP1DeferredData {
     pub input: SP1ShapedWitnessValues<SP1GlobalContext, SP1PcsProofInner>,
     pub vk_merkle_proofs: Vec<MerkleProof<SP1GlobalContext>>,
-    pub start_reconstruct_deferred_digest: [SP1Field; POSEIDON_NUM_WORDS],
+    pub start_reconstruct_deferred_digest: [SP1Field; DIGEST_SIZE],
     pub deferred_proof_index: SP1Field,
 }
 
@@ -114,7 +111,7 @@ impl DeferredInputs {
 pub fn hash_deferred_proofs(
     prev_digest: [SP1Field; DIGEST_SIZE],
     deferred_proofs: &[SP1RecursionProof<SP1GlobalContext, SP1PcsProofInner>],
-) -> [SP1Field; 8] {
+) -> [SP1Field; DIGEST_SIZE] {
     let mut digest = prev_digest;
     for proof in deferred_proofs.iter() {
         let pv: &RecursionPublicValues<SP1Field> = proof.proof.public_values.as_slice().borrow();

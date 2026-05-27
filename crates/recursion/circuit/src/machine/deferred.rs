@@ -1,7 +1,4 @@
-use std::{
-    array,
-    borrow::{Borrow, BorrowMut},
-};
+use std::borrow::{Borrow, BorrowMut};
 
 use serde::{Deserialize, Serialize};
 use slop_challenger::IopCtx;
@@ -13,7 +10,7 @@ use crate::machine::{
 use slop_air::Air;
 use slop_algebra::{AbstractField, PrimeField32};
 use sp1_hypercube::{
-    air::{MachineAir, ShardRange, POSEIDON_NUM_WORDS, PROOF_NONCE_NUM_WORDS},
+    air::{MachineAir, ShardRange, PROOF_NONCE_NUM_WORDS},
     septic_curve::SepticCurve,
     septic_digest::SepticDigest,
     ShardProof,
@@ -52,7 +49,7 @@ pub struct SP1DeferredWitnessValues<
 > {
     pub vks_and_proofs: Vec<VkAndProof<GC, Proof>>,
     pub vk_merkle_data: SP1MerkleProofWitnessValues<GC>,
-    pub start_reconstruct_deferred_digest: [GC::F; POSEIDON_NUM_WORDS],
+    pub start_reconstruct_deferred_digest: [GC::F; DIGEST_SIZE],
     pub sp1_vk_digest: [GC::F; DIGEST_SIZE],
     pub end_pc: [GC::F; 3],
     pub proof_nonce: [GC::F; PROOF_NONCE_NUM_WORDS],
@@ -87,7 +84,7 @@ pub struct SP1DeferredWitnessVariable<
 > {
     pub vks_and_proofs: Vec<(MachineVerifyingKeyVariable<C, SC>, ShardProofVariable<C, SC>)>,
     pub vk_merkle_data: SP1MerkleProofWitnessVariable<C, SC>,
-    pub start_reconstruct_deferred_digest: [Felt<SP1Field>; POSEIDON_NUM_WORDS],
+    pub start_reconstruct_deferred_digest: [Felt<SP1Field>; DIGEST_SIZE],
     pub sp1_vk_digest: [Felt<SP1Field>; DIGEST_SIZE],
     pub end_pc: [Felt<SP1Field>; 3],
     pub proof_nonce: [Felt<SP1Field>; PROOF_NONCE_NUM_WORDS],
@@ -146,7 +143,7 @@ where
             start_reconstruct_deferred_digest;
 
         // Initialize the consistency check variable.
-        let mut reconstruct_deferred_digest: [Felt<SP1Field>; POSEIDON_NUM_WORDS] =
+        let mut reconstruct_deferred_digest: [Felt<SP1Field>; DIGEST_SIZE] =
             start_reconstruct_deferred_digest;
 
         // Save the number of deferred proofs before consuming the vector.
@@ -187,7 +184,8 @@ where
             // Update deferred proof digest
             // poseidon2( current_digest[..8] || pv.sp1_vk_digest[..8] ||
             // pv.committed_value_digest[..32] )
-            let mut inputs: [Felt<SP1Field>; 48] = array::from_fn(|_| builder.uninit());
+            let zero_felt: Felt<SP1Field> = builder.eval(SP1Field::zero());
+            let mut inputs: [Felt<SP1Field>; 48] = [zero_felt; 48];
             inputs[0..DIGEST_SIZE].copy_from_slice(&reconstruct_deferred_digest);
 
             inputs[DIGEST_SIZE..DIGEST_SIZE + DIGEST_SIZE]

@@ -1,7 +1,7 @@
 use sp1_primitives::{poseidon2_init, SP1Perm};
 
 /// The digest size.
-pub const DIGEST_SIZE: usize = 8;
+pub const DIGEST_SIZE: usize = 4;
 
 /// Compute the ceiling of the base-2 logarithm of a number.
 #[must_use]

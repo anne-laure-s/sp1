@@ -17,10 +17,10 @@ pub struct SP1VerifyingKey {
     pub vk: MachineVerifyingKey<SP1GlobalContext>,
 }
 
-/// Convert 8 `SP1Field` words into a `Bn254Fr` field element by shifting by 31 bits each time. The last
+/// Convert `DIGEST_SIZE` `SP1Field` words into a `Bn254Fr` field element by shifting by 31 bits each time. The last
 /// word becomes the least significant bits.
 #[must_use]
-pub fn koalabears_to_bn254(digest: &[SP1Field; 8]) -> Bn254Fr {
+pub fn koalabears_to_bn254(digest: &[SP1Field; DIGEST_SIZE]) -> Bn254Fr {
     let mut result = Bn254Fr::zero();
     for word in digest.iter() {
         // Since SP1Field prime is less than 2^31, we can shift by 31 bits each time and still be
@@ -33,9 +33,9 @@ pub fn koalabears_to_bn254(digest: &[SP1Field; 8]) -> Bn254Fr {
 
 /// Utility method for converting u32 words to bytes in big endian.
 #[must_use]
-pub fn words_to_bytes_be(words: &[u32; 8]) -> [u8; 32] {
-    let mut bytes = [0u8; 32];
-    for i in 0..8 {
+pub fn words_to_bytes_be(words: &[u32; DIGEST_SIZE]) -> [u8; DIGEST_SIZE * 4] {
+    let mut bytes = [0u8; DIGEST_SIZE * 4];
+    for i in 0..DIGEST_SIZE {
         let word_bytes = words[i].to_be_bytes();
         bytes[i * 4..(i + 1) * 4].copy_from_slice(&word_bytes);
     }
@@ -113,10 +113,11 @@ where
         inputs.extend(self.initial_global_cumulative_sum.0.y.0);
         inputs.push(self.enable_untrusted_programs);
 
-        poseidon2_hash(inputs)
+        let full = poseidon2_hash(inputs);
+        full[..DIGEST_SIZE].try_into().unwrap()
     }
 
-    fn hash_u32(&self) -> [u32; 8] {
+    fn hash_u32(&self) -> [u32; DIGEST_SIZE] {
         self.hash_koalabear()
             .into_iter()
             .map(|n| n.as_canonical_u32())

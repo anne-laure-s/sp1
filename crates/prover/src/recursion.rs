@@ -8,10 +8,9 @@ use slop_algebra::{AbstractField, PrimeField32};
 use slop_challenger::IopCtx;
 use sp1_core_machine::riscv::RiscvAir;
 use sp1_hypercube::{
-    air::{POSEIDON_NUM_WORDS, PROOF_NONCE_NUM_WORDS},
-    prover::ZerocheckAir,
-    verify_merkle_proof, HashableKey, MachineVerifier, MachineVerifyingKey, MerkleProof,
-    SP1InnerPcs, SP1PcsProofInner, ShardVerifier, SP1SC,
+    air::PROOF_NONCE_NUM_WORDS, prover::ZerocheckAir, verify_merkle_proof, HashableKey,
+    MachineVerifier, MachineVerifyingKey, MerkleProof, SP1InnerPcs, SP1PcsProofInner,
+    ShardVerifier, SP1SC,
 };
 use sp1_primitives::{SP1ExtensionField, SP1Field, SP1GlobalContext};
 use sp1_recursion_circuit::{
@@ -396,7 +395,7 @@ pub(crate) fn dummy_deferred_input(
     SP1DeferredWitnessValues {
         vks_and_proofs: compress_input.compress_val.vks_and_proofs,
         vk_merkle_data: compress_input.merkle_val,
-        start_reconstruct_deferred_digest: [SP1Field::zero(); POSEIDON_NUM_WORDS],
+        start_reconstruct_deferred_digest: [SP1Field::zero(); DIGEST_SIZE],
         sp1_vk_digest: [SP1Field::zero(); DIGEST_SIZE],
         end_pc: [SP1Field::zero(); 3],
         proof_nonce: [SP1Field::zero(); PROOF_NONCE_NUM_WORDS],

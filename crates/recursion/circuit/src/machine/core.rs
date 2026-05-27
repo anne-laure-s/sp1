@@ -49,7 +49,7 @@ pub struct SP1NormalizeWitnessValues<GC: IopCtx, Proof> {
     pub shard_proofs: Vec<ShardProof<GC, Proof>>,
     pub is_complete: bool,
     pub vk_root: [GC::F; DIGEST_SIZE],
-    pub reconstruct_deferred_digest: [GC::F; 8],
+    pub reconstruct_deferred_digest: [GC::F; DIGEST_SIZE],
     pub num_deferred_proofs: GC::F,
 }
 

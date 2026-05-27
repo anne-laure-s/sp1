@@ -19,7 +19,7 @@ use sp1_primitives::{SP1ExtensionField, SP1Field, SP1GlobalContext, SP1OuterGlob
 pub use trace::*;
 pub use zerocheck::*;
 
-pub use slop_merkle_tree::Poseidon2KoalaBear16Prover as SP1MerkleTreeProver;
+pub use slop_merkle_tree::Blake3KoalaBear16Prover as SP1MerkleTreeProver;
 
 #[allow(clippy::disallowed_types)]
 /// The CPU prover components for a jagged PCS prover in SP1.

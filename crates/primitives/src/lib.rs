@@ -6,7 +6,7 @@ use slop_bn254::BNGC;
 use slop_challenger::IopCtx;
 #[allow(clippy::disallowed_types)]
 use slop_koala_bear::KoalaBear;
-use slop_koala_bear::KoalaBearDegree4Duplex;
+use slop_koala_bear::KoalaBearBlake3Config;
 use slop_poseidon2::{Poseidon2, Poseidon2ExternalMatrixGeneral};
 
 pub mod consts;
@@ -26,7 +26,7 @@ pub type SP1Field = KoalaBear;
 pub type SP1ExtensionField = BinomialExtensionField<SP1Field, 4>;
 
 /// The `IopCtx` used for the RISC-V stage and inner recursion (compress and shrink).
-pub type SP1GlobalContext = KoalaBearDegree4Duplex;
+pub type SP1GlobalContext = KoalaBearBlake3Config;
 
 /// The `IopCtx` used for outer recursion (wrap and SNARK stages).
 pub type SP1OuterGlobalContext =
@@ -1154,13 +1154,14 @@ lazy_static! {
 
 /// Append a single deferred proof to a hash chain of deferred proofs.
 pub fn hash_deferred_proof(
-    prev_digest: &[SP1Field; 8],
-    vk_digest: &[SP1Field; 8],
+    prev_digest: &[SP1Field; 4],
+    vk_digest: &[SP1Field; 4],
     pv_digest: &[SP1Field; 32],
-) -> [SP1Field; 8] {
-    let mut inputs = Vec::with_capacity(48);
+) -> [SP1Field; 4] {
+    let mut inputs = Vec::with_capacity(40);
     inputs.extend_from_slice(prev_digest);
     inputs.extend_from_slice(vk_digest);
     inputs.extend_from_slice(pv_digest);
-    poseidon2_hash(inputs.to_vec())
+    let hash = poseidon2_hash(inputs);
+    [hash[0], hash[1], hash[2], hash[3]]
 }

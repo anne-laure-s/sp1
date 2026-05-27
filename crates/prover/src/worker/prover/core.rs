@@ -317,14 +317,19 @@ where
                             let enable_untrusted_programs =
                                 common_input.vk.vk.enable_untrusted_programs == SP1Field::one();
 
-                            // Update the public values
+                            // Update the public values.
+                            // Extend the 4-element deferred digest to 8 elements for the
+                            // execution-layer deferred_proofs_digest field.
+                            let mut deferred_proofs_digest = [0u32; 8];
+                            deferred_proofs_digest[..common_input.deferred_digest.len()]
+                                .copy_from_slice(&common_input.deferred_digest);
                             record.public_values.update_finalized_state(
                                 final_state.timestamp,
                                 final_state.pc,
                                 final_state.exit_code,
                                 enable_untrusted_programs as u32,
                                 final_state.public_value_digest,
-                                common_input.deferred_digest,
+                                deferred_proofs_digest,
                                 final_state.proof_nonce,
                             );
                             // Update previous init and finalize addresses and page indices from the

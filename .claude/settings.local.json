@@ -15,7 +15,12 @@
       "Bash(RUST_LOG=info /sp1/examples/target/release/fibonacci-script 100000)",
       "Bash(RUST_LOG=info /sp1/examples/target/release/fibonacci-script *)",
       "Bash(grep -E \"\\\\.\\(rs\\)$\")",
-      "Bash(find /sp1 -name \"*.rs\" -exec grep -l \"RowMajorMatrixView\" {} \\\\;)"
+      "Bash(find /sp1 -name \"*.rs\" -exec grep -l \"RowMajorMatrixView\" {} \\\\;)",
+      "Bash(find /sp1/slop -type f -name \"*.rs\" -exec grep -l \"\\\\.hash\" {} \\\\;)",
+      "Bash(find *)",
+      "Read(//usr/local/bin/**)",
+      "Read(//usr/bin/**)",
+      "Bash(awk '{print $NF}')"
     ]
   }
 }

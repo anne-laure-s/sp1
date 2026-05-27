@@ -14,9 +14,11 @@ p3-koala-bear = { workspace = true }
 lazy_static = { workspace = true }
 slop-algebra = { workspace = true }
 slop-challenger = { workspace = true }
+slop-maybe-rayon = { workspace = true }
 slop-poseidon2 = { workspace = true }
 slop-symmetric = { workspace = true }
 serde = { workspace = true }
+blake3 = { workspace = true }
 
 [lints]
 workspace = true

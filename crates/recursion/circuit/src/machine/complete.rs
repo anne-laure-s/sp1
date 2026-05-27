@@ -1,4 +1,3 @@
-use itertools::Itertools;
 use slop_algebra::AbstractField;
 use sp1_primitives::SP1Field;
 use sp1_recursion_compiler::{
@@ -118,7 +117,7 @@ pub(crate) fn assert_complete<C: Config>(
 
     // The end reconstruct deferred digest should be equal to the deferred proofs digest.
     for (end_digest, deferred_digest) in
-        end_reconstruct_deferred_digest.iter().zip_eq(deferred_proofs_digest.iter())
+        end_reconstruct_deferred_digest.iter().zip(deferred_proofs_digest.iter())
     {
         builder.assert_felt_eq(is_complete * (*end_digest - *deferred_digest), SP1Field::zero());
     }

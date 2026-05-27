@@ -5,7 +5,7 @@ use slop_algebra::Field;
 use slop_baby_bear::{baby_bear_poseidon2::BabyBearDegree4Duplex, BabyBear};
 use slop_bn254::{Bn254Fr, BNGC, OUTER_DIGEST_SIZE};
 use slop_challenger::IopCtx;
-use slop_koala_bear::{KoalaBear, KoalaBearDegree4Duplex};
+use slop_koala_bear::{KoalaBear, KoalaBearBlake3Config, KoalaBearDegree4Duplex};
 
 use crate::MerkleTreeTcs;
 
@@ -53,6 +53,13 @@ pub type Poseidon2KoalaBear16Prover = FieldMerkleTreeProver<
     <KoalaBear as Field>::Packing,
     KoalaBearDegree4Duplex,
     8,
+>;
+
+pub type Blake3KoalaBear16Prover = FieldMerkleTreeProver<
+    <KoalaBear as Field>::Packing,
+    <KoalaBear as Field>::Packing,
+    KoalaBearBlake3Config,
+    4,
 >;
 
 impl<GC: IopCtx, P, PW, const DIGEST_ELEMS: usize> Default

@@ -76,7 +76,7 @@ impl SP1CompressedVerifierRaw {
     ) -> Result<(), CompressedError> {
         let recursion_proof: SP1Proof =
             bincode::deserialize(proof).map_err(CompressedError::DeserializeProof)?;
-        let vkey_hash: [SP1Field; 8] =
+        let vkey_hash: [SP1Field; sp1_hypercube::DIGEST_SIZE] =
             bincode::deserialize(sp1_vkey_hash).map_err(CompressedError::DeserializeVkeyHash)?;
 
         let verifier = SP1CompressedVerifier::new();
@@ -117,7 +117,7 @@ impl SP1CompressedVerifierRaw {
     pub fn verify(proof: &[u8], sp1_vkey_hash: &[u8]) -> Result<(), CompressedError> {
         let recursion_proof: SP1Proof =
             bincode::deserialize(proof).map_err(CompressedError::DeserializeProof)?;
-        let vkey_hash: [SP1Field; 8] =
+        let vkey_hash: [SP1Field; sp1_hypercube::DIGEST_SIZE] =
             bincode::deserialize(sp1_vkey_hash).map_err(CompressedError::DeserializeVkeyHash)?;
 
         let verifier = SP1CompressedVerifier::new();

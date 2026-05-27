@@ -131,7 +131,7 @@ impl SP1NormalizeInputShape {
             shard_proofs,
             is_complete: false,
             vk_root: [SP1Field::zero(); DIGEST_SIZE],
-            reconstruct_deferred_digest: [SP1Field::zero(); 8],
+            reconstruct_deferred_digest: [SP1Field::zero(); DIGEST_SIZE],
             num_deferred_proofs: SP1Field::zero(),
         }
     }

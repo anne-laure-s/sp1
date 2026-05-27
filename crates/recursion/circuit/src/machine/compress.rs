@@ -135,7 +135,7 @@ where
         let mut deferred_proofs_digest: [Felt<_>; POSEIDON_NUM_WORDS] =
             array::from_fn(|_| unsafe { MaybeUninit::zeroed().assume_init() });
         let mut deferred_proof_index: Felt<_> = unsafe { MaybeUninit::zeroed().assume_init() };
-        let mut reconstruct_deferred_digest: [Felt<_>; POSEIDON_NUM_WORDS] =
+        let mut reconstruct_deferred_digest: [Felt<_>; DIGEST_SIZE] =
             core::array::from_fn(|_| unsafe { MaybeUninit::zeroed().assume_init() });
         let mut global_cumulative_sums = Vec::new();
         let mut init_addr: [Felt<_>; 3] =

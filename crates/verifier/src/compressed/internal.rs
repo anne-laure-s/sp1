@@ -65,9 +65,11 @@ impl SP1CompressedVerifier {
     pub fn recursion_public_values_digest(
         &self,
         public_values: &RecursionPublicValues<SP1Field>,
-    ) -> [SP1Field; 8] {
+    ) -> [SP1Field; DIGEST_SIZE] {
         let hasher = poseidon2_hasher();
-        hasher.hash_slice(&public_values.as_array()[0..NUM_PV_ELMS_TO_HASH])
+        let full: [SP1Field; 8] =
+            hasher.hash_slice(&public_values.as_array()[0..NUM_PV_ELMS_TO_HASH]);
+        full[..DIGEST_SIZE].try_into().unwrap()
     }
 
     /// Assert that the digest of the public values is correct.
@@ -83,7 +85,7 @@ impl SP1CompressedVerifier {
     pub fn verify_compressed(
         &self,
         proof: &SP1RecursionProof<GC, C>,
-        vkey_hash: &[SP1Field; 8],
+        vkey_hash: &[SP1Field; DIGEST_SIZE],
     ) -> Result<(), CompressedError> {
         let SP1RecursionProof { vk: compress_vk, proof, vk_merkle_proof } = proof;
 
@@ -138,7 +140,7 @@ impl SP1CompressedVerifier {
         &self,
         proof: &SP1RecursionProof<GC, C>,
         sp1_public_inputs: &[u8],
-        vkey_hash: &[SP1Field; 8],
+        vkey_hash: &[SP1Field; DIGEST_SIZE],
     ) -> Result<(), CompressedError> {
         // Verify the proof
         self.verify_compressed(proof, vkey_hash)?;

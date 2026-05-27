@@ -94,10 +94,10 @@ pub struct RecursionPublicValues<T> {
     pub last_finalize_page_idx: [T; 3],
 
     /// Start state of reconstruct_deferred_digest.
-    pub start_reconstruct_deferred_digest: [T; POSEIDON_NUM_WORDS],
+    pub start_reconstruct_deferred_digest: [T; DIGEST_SIZE],
 
     /// End state of reconstruct_deferred_digest.
-    pub end_reconstruct_deferred_digest: [T; POSEIDON_NUM_WORDS],
+    pub end_reconstruct_deferred_digest: [T; DIGEST_SIZE],
 
     /// The commitment to the sp1 program being proven.
     pub sp1_vk_digest: [T; DIGEST_SIZE],

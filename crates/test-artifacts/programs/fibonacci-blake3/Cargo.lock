@@ -770,6 +770,9 @@ name = "p3-maybe-rayon"
 version = "0.3.2-succinct"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e524d47a49fb4265611303339c4ef970d892817b006cc330dad18afb91e411b1"
+dependencies = [
+ "rayon",
+]
 
 [[package]]
 name = "p3-mds"
@@ -1084,13 +1087,22 @@ dependencies = [
 name = "slop-koala-bear"
 version = "6.1.0"
 dependencies = [
+ "blake3",
  "lazy_static",
  "p3-koala-bear",
  "serde",
  "slop-algebra",
  "slop-challenger",
+ "slop-maybe-rayon",
  "slop-poseidon2",
  "slop-symmetric",
+]
+
+[[package]]
+name = "slop-maybe-rayon"
+version = "6.1.0"
+dependencies = [
+ "p3-maybe-rayon",
 ]
 
 [[package]]

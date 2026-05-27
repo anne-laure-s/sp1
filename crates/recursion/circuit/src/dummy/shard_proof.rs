@@ -20,7 +20,7 @@ pub fn dummy_vk() -> MachineVerifyingKey<SP1GlobalContext> {
     MachineVerifyingKey {
         pc_start: [SP1Field::zero(); 3],
         initial_global_cumulative_sum: SepticDigest::zero(),
-        preprocessed_commit: [SP1Field::zero(); 8],
+        preprocessed_commit: [SP1Field::zero(); sp1_hypercube::DIGEST_SIZE],
         enable_untrusted_programs: SP1Field::zero(),
     }
 }
@@ -58,7 +58,7 @@ pub fn dummy_shard_proof<A: MachineAir<SP1Field>>(
 
     ShardProof {
         public_values: vec![SP1Field::zero(); PROOF_MAX_NUM_PVS],
-        main_commitment: [SP1Field::zero(); 8],
+        main_commitment: [SP1Field::zero(); sp1_hypercube::DIGEST_SIZE],
         logup_gkr_proof,
         zerocheck_proof,
         opened_values: ShardOpenedValues {
