@@ -1,9 +1,7 @@
 use derive_where::derive_where;
-use slop_basefold::FriConfig;
 use slop_merkle_tree::MerkleTreeTcs;
-#[allow(clippy::disallowed_types)]
 use slop_stacked::{StackedBasefoldProof, StackedPcsVerifier};
-use slop_whir::{Verifier, WhirProofShape};
+use slop_whir::{Verifier, WhirProof, WhirProofShape};
 use sp1_primitives::{SP1GlobalContext, SP1OuterGlobalContext};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -40,25 +38,25 @@ pub const NUM_SP1_COMMITMENTS: usize = 2;
 /// The number of bits to grind in sampling the GKR randomness.
 pub const GKR_GRINDING_BITS: usize = 12;
 
-#[allow(clippy::disallowed_types)]
-/// The Multilinear PCS used in SP1 shard proofs, generic in the `IopCtx`.
-pub type SP1Pcs<GC> = StackedPcsVerifier<GC>;
+/// The Multilinear PCS used in SP1 inner shard proofs (WHIR-based), generic in the `IopCtx`.
+pub type SP1Pcs<GC> = Verifier<GC>;
 
 /// The PCS used for all stages of SP1 proving except for wrap.
 pub type SP1InnerPcs = SP1Pcs<SP1GlobalContext>;
 
-/// The PCS used for wrap proving.
-pub type SP1OuterPcs = SP1Pcs<SP1OuterGlobalContext>;
-
-/// The PCS proof type used in SP1 shard proofs.
+/// The PCS used for wrap proving (still Basefold/stacked, BN254 circuit).
 #[allow(clippy::disallowed_types)]
-pub type SP1PcsProof<GC> = StackedBasefoldProof<GC>;
+pub type SP1OuterPcs = StackedPcsVerifier<SP1OuterGlobalContext>;
+
+/// The PCS proof type used in SP1 inner shard proofs (WHIR-based).
+pub type SP1PcsProof<GC> = WhirProof<GC>;
 
 /// The proof type for all stages of SP1 proving except for wrap.
 pub type SP1PcsProofInner = SP1PcsProof<SP1GlobalContext>;
 
-/// The proof type for wrap proving.
-pub type SP1PcsProofOuter = SP1PcsProof<SP1OuterGlobalContext>;
+/// The proof type for wrap proving (still Basefold/stacked).
+#[allow(clippy::disallowed_types)]
+pub type SP1PcsProofOuter = StackedBasefoldProof<SP1OuterGlobalContext>;
 
 /// A verifier for shard proofs.
 #[derive_where(Clone)]
@@ -756,36 +754,56 @@ where {
     }
 }
 
-impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, A> ShardVerifier<GC, SP1SC<GC, A>>
+impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, A>
+    ShardVerifier<GC, ShardContextImpl<GC, StackedPcsVerifier<GC>, A>>
 where
     A: ZerocheckAir<GC::F, GC::EF>,
     GC::F: PrimeField32,
 {
-    /// Create a shard verifier from basefold parameters.
+    /// Create a shard verifier from basefold parameters (for the outer/wrap step, which uses
+    /// the stacked Basefold-based PCS).
     #[must_use]
-    pub fn from_basefold_parameters(
-        fri_config: FriConfig<GC::F>,
+    pub fn from_basefold_parameters_outer(
+        fri_config: slop_basefold::FriConfig<GC::F>,
         log_stacking_height: u32,
         max_log_row_count: usize,
         machine: Machine<GC::F, A>,
     ) -> Self {
-        let pcs_verifier = JaggedPcsVerifier::<GC, SP1Pcs<GC>>::new_from_basefold_params(
-            fri_config,
-            log_stacking_height,
-            max_log_row_count,
-            NUM_SP1_COMMITMENTS,
-        );
+        let pcs_verifier =
+            JaggedPcsVerifier::<GC, StackedPcsVerifier<GC>>::new_from_basefold_params(
+                fri_config,
+                log_stacking_height,
+                max_log_row_count,
+                NUM_SP1_COMMITMENTS,
+            );
         Self { jagged_pcs_verifier: pcs_verifier, machine }
     }
 }
 
-impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, A>
-    ShardVerifier<GC, ShardContextImpl<GC, Verifier<GC>, A>>
+impl<GC: IopCtx<F: TwoAdicField, EF: TwoAdicField>, A> ShardVerifier<GC, SP1SC<GC, A>>
 where
     A: ZerocheckAir<GC::F, GC::EF>,
     GC::F: PrimeField32,
+    GC::Challenger: VariableLengthChallenger<GC::F, GC::Digest>,
 {
-    /// Create a shard verifier from basefold parameters.
+    /// Create a shard verifier using a default WHIR configuration.
+    ///
+    /// The `fri_config` and `log_stacking_height` parameters are ignored; they are kept for
+    /// call-site compatibility while basefold callers are migrated.
+    #[must_use]
+    #[allow(unused_variables)]
+    pub fn from_basefold_parameters(
+        fri_config: slop_basefold::FriConfig<GC::F>,
+        log_stacking_height: u32,
+        max_log_row_count: usize,
+        machine: Machine<GC::F, A>,
+    ) -> Self {
+        let config = WhirProofShape::big_beautiful_whir_config();
+        let mut challenger = GC::default_challenger();
+        Self::from_config(&config, max_log_row_count, machine, NUM_SP1_COMMITMENTS, &mut challenger)
+    }
+
+    /// Create a shard verifier from a WHIR config.
     #[must_use]
     pub fn from_config(
         config: &WhirProofShape<GC::F>,

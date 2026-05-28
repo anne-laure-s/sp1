@@ -4,15 +4,19 @@ use crate::{
     witness::{WitnessWriter, Witnessable},
     CircuitConfig, SP1FieldConfigVariable,
 };
+use slop_algebra::AbstractField;
 use slop_alloc::Buffer;
 use slop_basefold::BasefoldProof;
 use slop_challenger::{GrindingChallenger, IopCtx};
+use slop_commit::Rounds;
 use slop_merkle_tree::{MerkleTreeOpeningAndProof, MerkleTreeTcsProof};
 use slop_multilinear::{Evaluations, Mle, MleEval};
+use slop_stacked::StackedBasefoldProof;
 use slop_tensor::Tensor;
 use sp1_hypercube::SP1PcsProof;
 use sp1_primitives::{SP1ExtensionField, SP1Field};
-use sp1_recursion_compiler::ir::{Builder, Felt};
+use sp1_primitives::SP1GlobalContext;
+use sp1_recursion_compiler::ir::{Builder, Ext, Felt};
 
 use super::{stacked::RecursiveStackedPcsProof, RecursiveBasefoldProof};
 
@@ -168,21 +172,61 @@ where
     }
 }
 
-impl<GC: IopCtx<F = SP1Field, EF = SP1ExtensionField>, C, RecursivePcsProof> Witnessable<C>
-    for SP1PcsProof<GC>
+/// Witnessable impl for the inner (WHIR-based) PCS proof type.
+///
+/// Full WHIR recursive verification is not yet implemented. During initialization, the recursive
+/// circuit compiler calls `read` to trace the circuit shape; we return an empty dummy proof so the
+/// initialization completes without panicking. Actual recursion with WHIR proofs is not supported.
+impl<C> Witnessable<C> for SP1PcsProof<SP1GlobalContext>
 where
     C: CircuitConfig,
+    SP1GlobalContext: SP1FieldConfigVariable<C>,
+    BasefoldProof<SP1GlobalContext>:
+        Witnessable<C, WitnessVariable = RecursiveBasefoldProof<C, SP1GlobalContext>>,
+{
+    type WitnessVariable = RecursiveStackedPcsProof<
+        RecursiveBasefoldProof<C, SP1GlobalContext>,
+        SP1Field,
+        SP1ExtensionField,
+    >;
+
+    fn read(&self, builder: &mut Builder<C>) -> Self::WitnessVariable {
+        // Return an empty dummy Basefold proof so that the circuit compiler can trace the
+        // shape without panicking. Recursion with WHIR inner proofs is not yet supported.
+        let dummy = BasefoldProof::<SP1GlobalContext> {
+            univariate_messages: vec![],
+            fri_commitments: vec![],
+            component_polynomials_query_openings_and_proofs: vec![],
+            query_phase_openings_and_proofs: vec![],
+            final_poly: SP1ExtensionField::zero(),
+            pow_witness: SP1Field::zero(),
+            batch_grinding_witness: SP1Field::zero(),
+        };
+        let pcs_proof = dummy.read(builder);
+        RecursiveStackedPcsProof { pcs_proof, batch_evaluations: Rounds::default() }
+    }
+
+    fn write(&self, _witness: &mut impl WitnessWriter<C>) {
+        unimplemented!(
+            "Witnessable::write for SP1PcsProof (WhirProof) in the recursive circuit is not yet supported"
+        )
+    }
+}
+
+/// Witnessable impl for the outer (wrap) stacked Basefold proof type.
+impl<GC, C, RecursivePcsProof> Witnessable<C> for StackedBasefoldProof<GC>
+where
+    GC: IopCtx<F = SP1Field, EF = SP1ExtensionField>,
+    C: CircuitConfig,
     BasefoldProof<GC>: Witnessable<C, WitnessVariable = RecursivePcsProof>,
+    SP1ExtensionField: Witnessable<C, WitnessVariable = Ext<SP1Field, SP1ExtensionField>>,
 {
     type WitnessVariable = RecursiveStackedPcsProof<RecursivePcsProof, SP1Field, SP1ExtensionField>;
 
     fn read(&self, builder: &mut Builder<C>) -> Self::WitnessVariable {
         let batch_evaluations = self.batch_evaluations.read(builder);
         let pcs_proof = self.basefold_proof.read(builder);
-        RecursiveStackedPcsProof::<RecursivePcsProof, SP1Field, SP1ExtensionField> {
-            pcs_proof,
-            batch_evaluations,
-        }
+        RecursiveStackedPcsProof { pcs_proof, batch_evaluations }
     }
 
     fn write(&self, witness: &mut impl WitnessWriter<C>) {

@@ -41,8 +41,7 @@ pub type RecursionSC =
 pub type ShrinkSC =
     ShardContextImpl<SP1GlobalContext, SP1Pcs<SP1GlobalContext>, ShrinkAir<SP1Field>>;
 
-pub type WrapSC =
-    ShardContextImpl<SP1OuterGlobalContext, SP1Pcs<SP1OuterGlobalContext>, WrapAir<SP1Field>>;
+pub type WrapSC = ShardContextImpl<SP1OuterGlobalContext, SP1OuterPcs, WrapAir<SP1Field>>;
 
 pub trait CoreProver: AirProver<SP1GlobalContext, CoreSC> {
     /// The default verifier for the core prover.
@@ -105,7 +104,7 @@ pub trait WrapProver: AirProver<SP1OuterGlobalContext, WrapSC> {
         let wrap_max_log_row_count = RECURSION_MAX_LOG_ROW_COUNT;
 
         let machine = WrapAir::<SP1Field>::wrap_machine();
-        let wrap_shard_verifier = ShardVerifier::from_basefold_parameters(
+        let wrap_shard_verifier = ShardVerifier::from_basefold_parameters_outer(
             wrap_fri_config(),
             wrap_log_stacking_height,
             wrap_max_log_row_count,

@@ -20,9 +20,9 @@ use slop_challenger::{
 use slop_commit::{Message, Rounds};
 use slop_dft::{p3::Radix2DitParallel, Dft};
 use slop_jagged::{DefaultJaggedProver, JaggedEvalSumcheckProver, JaggedProver};
-use slop_koala_bear::KoalaBearDegree4Duplex;
+use slop_koala_bear::{KoalaBearBlake3Config, KoalaBearDegree4Duplex};
 use slop_merkle_tree::{
-    ComputeTcsOpenings, FieldMerkleTreeProver, MerkleTreeOpeningAndProof,
+    Blake3KoalaBear16Prover, ComputeTcsOpenings, FieldMerkleTreeProver, MerkleTreeOpeningAndProof,
     Poseidon2KoalaBear16Prover, TensorCsProver,
 };
 use slop_multilinear::{
@@ -625,6 +625,27 @@ impl DefaultJaggedProver<KoalaBearDegree4Duplex, Verifier<KoalaBearDegree4Duplex
     ) -> slop_jagged::JaggedProver<KoalaBearDegree4Duplex, WhirProof<KoalaBearDegree4Duplex>, Self>
     {
         let merkle_prover = FieldMerkleTreeProver::default();
+        let prover = Prover::<_, _, _>::new(
+            Radix2DitParallel,
+            merkle_prover,
+            verifier.pcs_verifier.config.clone(),
+        );
+
+        JaggedProver::new(verifier.max_log_row_count, prover, JaggedEvalSumcheckProver::default())
+    }
+}
+
+impl DefaultJaggedProver<KoalaBearBlake3Config, Verifier<KoalaBearBlake3Config>>
+    for Prover<KoalaBearBlake3Config, Blake3KoalaBear16Prover, Radix2DitParallel>
+{
+    fn prover_from_verifier(
+        verifier: &slop_jagged::JaggedPcsVerifier<
+            KoalaBearBlake3Config,
+            Verifier<KoalaBearBlake3Config>,
+        >,
+    ) -> slop_jagged::JaggedProver<KoalaBearBlake3Config, WhirProof<KoalaBearBlake3Config>, Self>
+    {
+        let merkle_prover = Blake3KoalaBear16Prover::default();
         let prover = Prover::<_, _, _>::new(
             Radix2DitParallel,
             merkle_prover,

@@ -191,10 +191,16 @@ where
     GC::F: TwoAdicField,
     GC::EF: TwoAdicField,
 {
-    /// Get the FRI config.
+    /// Get a FRI config derived from the WHIR configuration.
+    ///
+    /// This synthesises a `FriConfig` from the WHIR proof shape so that callers that only need
+    /// `log_blowup` or `num_queries` continue to work without invasive refactoring.
     #[must_use]
     #[inline]
-    pub fn fri_config(&self) -> &FriConfig<GC::F> {
-        &self.shard_verifier.jagged_pcs_verifier.pcs_verifier.basefold_verifier.fri_config
+    pub fn fri_config(&self) -> FriConfig<GC::F> {
+        let whir_config = &self.shard_verifier.jagged_pcs_verifier.pcs_verifier.config;
+        let log_blowup = whir_config.starting_log_inv_rate;
+        let num_queries = whir_config.round_parameters.first().map_or(0, |r| r.num_queries);
+        FriConfig::new(log_blowup, num_queries, 0)
     }
 }

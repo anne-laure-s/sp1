@@ -978,7 +978,7 @@ fn dummy_compose_input<C: SP1ProverComponents>(
         height,
         verifier.shard_verifier().machine().chips().iter().cloned().collect::<BTreeSet<_>>(),
         verifier.max_log_row_count(),
-        *verifier.fri_config(),
+        verifier.fri_config(),
         verifier.log_stacking_height() as usize,
     )
 }
@@ -1005,7 +1005,7 @@ impl<C: SP1ProverComponents> ShrinkProver<C> {
             prover_data.recursion_vks.height(),
             verifier.shard_verifier().machine().chips().iter().cloned().collect::<BTreeSet<_>>(),
             verifier.max_log_row_count(),
-            *verifier.fri_config(),
+            verifier.fri_config(),
             verifier.log_stacking_height() as usize,
         );
         let program = Arc::new(shrink_program_from_input(
@@ -1115,7 +1115,7 @@ impl<C: SP1ProverComponents> WrapProver<C> {
             prover_data.recursion_vks.height(),
             verifier.shard_verifier().machine().chips().iter().cloned().collect::<BTreeSet<_>>(),
             verifier.max_log_row_count(),
-            *verifier.fri_config(),
+            verifier.fri_config(),
             verifier.log_stacking_height() as usize,
         );
 

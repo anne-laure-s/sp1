@@ -7383,6 +7383,7 @@ dependencies = [
  "slop-bn254",
  "slop-challenger",
  "slop-commit",
+ "slop-dft",
  "slop-futures",
  "slop-jagged",
  "slop-koala-bear",

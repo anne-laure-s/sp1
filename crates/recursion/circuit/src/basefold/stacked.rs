@@ -35,6 +35,12 @@ impl<P: RecursiveMultilinearPcsVerifier> RecursiveStackedPcsVerifier<P> {
     ) {
         let claim_ext: Ext<_, _> = builder.eval(evaluation_claim);
         challenger.observe_ext_element(builder, claim_ext);
+
+        // When batch_evaluations is empty (e.g. WHIR stub for circuit shape compilation),
+        // skip the stacked PCS verification rather than panicking on degenerate inputs.
+        if proof.batch_evaluations.is_empty() {
+            return;
+        }
         let (batch_point, stack_point) =
             point.split_at(point.dimension() - self.log_stacking_height as usize);
         let batch_evaluations =

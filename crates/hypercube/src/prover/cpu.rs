@@ -2,13 +2,12 @@ use slop_algebra::extension::BinomialExtensionField;
 use slop_challenger::IopCtx;
 use slop_jagged::{DefaultJaggedProver, JaggedProver};
 use slop_multilinear::MultilinearPcsVerifier;
-use slop_stacked::StackedPcsProver;
 use sp1_primitives::{SP1Field, SP1GlobalContext};
 
 use super::{DefaultTraceGenerator, ShardProver, SimpleProver, ZerocheckAir};
 use crate::{
-    prover::SP1MerkleTreeProver, GkrProverImpl, InnerSC, LogupGkrCpuTraceGenerator, SP1Pcs,
-    ShardContextImpl, ShardVerifier,
+    prover::SP1InnerPcsProver,
+    GkrProverImpl, InnerSC, LogupGkrCpuTraceGenerator, SP1Pcs, ShardContextImpl, ShardVerifier,
 };
 
 type SC<GC, Verifier, A> = ShardContextImpl<GC, Verifier, A>;
@@ -48,12 +47,7 @@ where
 #[must_use]
 pub fn simple_prover<A>(
     verifier: ShardVerifier<SP1GlobalContext, InnerSC<A>>,
-) -> CpuSimpleProver<
-    SP1GlobalContext,
-    SP1Pcs<SP1GlobalContext>,
-    StackedPcsProver<SP1MerkleTreeProver, SP1GlobalContext>,
-    A,
->
+) -> CpuSimpleProver<SP1GlobalContext, SP1Pcs<SP1GlobalContext>, SP1InnerPcsProver, A>
 where
     A: ZerocheckAir<SP1Field, BinomialExtensionField<SP1Field, 4>>,
 {

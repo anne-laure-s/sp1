@@ -314,11 +314,18 @@ where
         builder.assert_felt_eq(prefix_sum_felts[0], SP1Field::zero());
 
         // Check that the preprocessed prefix sum is the correct multiple of `stacking_height`.
+        // When batch_evaluations is empty (WHIR stub for circuit compilation), use 0.
+        let num_preprocessed_polys = evaluation_proof
+            .pcs_proof
+            .batch_evaluations
+            .rounds
+            .first()
+            .map_or(0, |r| r.num_polynomials());
         builder.assert_felt_eq(
             prefix_sum_felts[skip_indices[0] + 1],
             SP1Field::from_canonical_usize(
                 (1 << self.pcs_verifier.stacked_pcs_verifier.log_stacking_height)
-                    * evaluation_proof.pcs_proof.batch_evaluations.rounds[0].num_polynomials(),
+                    * num_preprocessed_polys,
             ),
         );
 

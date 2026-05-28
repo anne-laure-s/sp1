@@ -10,7 +10,7 @@ use sp1_core_machine::riscv::RiscvAir;
 use sp1_hypercube::{
     air::PROOF_NONCE_NUM_WORDS, prover::ZerocheckAir, verify_merkle_proof, HashableKey,
     MachineVerifier, MachineVerifyingKey, MerkleProof, SP1InnerPcs, SP1PcsProofInner,
-    ShardVerifier, SP1SC,
+    ShardContextImpl, ShardVerifier, SP1SC,
 };
 use sp1_primitives::{SP1ExtensionField, SP1Field, SP1GlobalContext};
 use sp1_recursion_circuit::{
@@ -367,7 +367,7 @@ pub(crate) fn dummy_compose_input(
         height,
         chips,
         max_log_row_count,
-        *verifier.fri_config(),
+        verifier.fri_config(),
         log_stacking_height,
     )
 }
@@ -388,7 +388,7 @@ pub(crate) fn dummy_deferred_input(
         height,
         chips,
         max_log_row_count,
-        *verifier.fri_config(),
+        verifier.fri_config(),
         log_stacking_height,
     );
 
@@ -414,10 +414,52 @@ where
     let log_stacking_height = shard_verifier.log_stacking_height();
     let max_log_row_count = shard_verifier.max_log_row_count();
     let machine = shard_verifier.machine().clone();
+    // Derive a synthetic FriConfig from the WHIR proof shape.
+    // Recursion is not yet supported with WHIR/Blake3, so these values are placeholders.
+    let whir_config = &shard_verifier.jagged_pcs_verifier.pcs_verifier.config;
+    let log_blowup = whir_config.starting_log_inv_rate;
+    let num_queries = whir_config.round_parameters.first().map_or(0, |r| r.num_queries);
     let pcs_verifier = RecursiveBasefoldVerifier {
-        fri_config: shard_verifier.jagged_pcs_verifier.pcs_verifier.basefold_verifier.fri_config,
+        fri_config: slop_basefold::FriConfig::new(log_blowup, num_queries, 0),
         tcs: RecursiveMerkleTreeTcs::<C, GC>(PhantomData),
     };
+    let recursive_verifier = RecursiveStackedPcsVerifier::new(pcs_verifier, log_stacking_height);
+
+    let recursive_jagged_verifier = RecursiveJaggedPcsVerifier {
+        stacked_pcs_verifier: recursive_verifier,
+        max_log_row_count,
+        jagged_evaluator: RecursiveJaggedEvalSumcheckConfig::<GC>(PhantomData),
+    };
+
+    RecursiveShardVerifier {
+        machine,
+        pcs_verifier: recursive_jagged_verifier,
+        _phantom: std::marker::PhantomData,
+    }
+}
+
+/// Create a [`RecursiveShardVerifier`] from a shard verifier that uses the stacked
+/// (Basefold-based) PCS. This is used for the outer wrap step.
+pub(crate) fn recursive_verifier_stacked<GC, A, C>(
+    shard_verifier: &ShardVerifier<
+        GC,
+        ShardContextImpl<GC, slop_stacked::StackedPcsVerifier<GC>, A>,
+    >,
+) -> RecursiveShardVerifier<GC, A, C>
+where
+    GC: IopCtx<F = SP1Field, EF = SP1ExtensionField> + SP1FieldConfigVariable<C>,
+    GC::F: slop_algebra::TwoAdicField,
+    GC::EF: slop_algebra::TwoAdicField,
+    A: ZerocheckAir<SP1Field, SP1ExtensionField>,
+    C: CircuitConfig,
+{
+    let log_stacking_height = shard_verifier.log_stacking_height();
+    let max_log_row_count = shard_verifier.max_log_row_count();
+    let machine = shard_verifier.machine().clone();
+    let fri_config =
+        shard_verifier.jagged_pcs_verifier.pcs_verifier.basefold_verifier.fri_config.clone();
+    let pcs_verifier =
+        RecursiveBasefoldVerifier { fri_config, tcs: RecursiveMerkleTreeTcs::<C, GC>(PhantomData) };
     let recursive_verifier = RecursiveStackedPcsVerifier::new(pcs_verifier, log_stacking_height);
 
     let recursive_jagged_verifier = RecursiveJaggedPcsVerifier {
