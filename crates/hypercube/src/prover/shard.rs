@@ -235,24 +235,6 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: MultilinearPcsProver<GC, PcsProof<GC, 
     }
 }
 
-/// Returns the current resident set size of the process in MiB, parsed from /proc/self/status.
-#[cfg(target_os = "linux")]
-fn rss_mib() -> Option<u64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    for line in status.lines() {
-        if line.starts_with("VmRSS:") {
-            let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-            return Some(kb / 1024);
-        }
-    }
-    None
-}
-
-#[cfg(not(target_os = "linux"))]
-fn rss_mib() -> Option<u64> {
-    None
-}
-
 impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>> AirProver<GC, SC>
     for ShardProver<GC, SC, C>
 {
@@ -708,7 +690,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
             .join(", ");
         let shard_index = SHARD_COUNTER.fetch_add(1, Ordering::Relaxed);
         let density_pct = (real_trace_cells * 100) >> num_vars;
-        let rss_start = rss_mib();
+        let rss_start = super::rss_mib();
         let prove_start = Instant::now();
         tracing::info!(shard_index, num_vars, real_trace_cells, density_pct, %chip_summary, rss_mib = rss_start, "proving shard");
 
@@ -823,7 +805,7 @@ impl<GC: IopCtx, SC: ShardContext<GC>, C: DefaultJaggedProver<GC, SC::Config>>
         let elapsed_secs = prove_start.elapsed().as_secs_f64();
         #[allow(clippy::cast_precision_loss)]
         let cells_per_sec = (real_trace_cells as f64 / elapsed_secs) as u64;
-        let rss_end = rss_mib();
+        let rss_end = super::rss_mib();
         tracing::info!(
             elapsed_secs,
             cells_per_sec,

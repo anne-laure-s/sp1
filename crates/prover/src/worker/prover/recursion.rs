@@ -203,7 +203,7 @@ impl<C: SP1ProverComponents>
         let RecursionTask { program, witness, output, metrics, range_proofs_to_cleanup } = input?;
 
         // Execute the runtime.
-        let runtime_span = tracing::debug_span!("execute runtime").entered();
+        let runtime_span = tracing::info_span!("execute compress runtime").entered();
         let mut runtime =
             Executor::<SP1Field, SP1ExtensionField, _>::new(program.clone(), inner_perm());
         runtime.witness_stream = self.prover_data.witness_stream(&witness)?;
@@ -287,6 +287,7 @@ impl<A: ArtifactClient, C: SP1ProverComponents> RecursionProverWorker<A, C> {
                 let (proof, permit) = self
                     .recursion_prover
                     .prove_shard_with_pk(pk.clone(), record, self.permits.clone())
+                    .instrument(tracing::info_span!("prove compress shard"))
                     .await;
                 let duration = permit.release();
                 metrics.increment_permit_time(duration);
@@ -316,6 +317,7 @@ impl<A: ArtifactClient, C: SP1ProverComponents> RecursionProverWorker<A, C> {
                 let (vk, proof, permit) = self
                     .recursion_prover
                     .setup_and_prove_shard(program, record, None, self.permits.clone())
+                    .instrument(tracing::info_span!("prove compress shard"))
                     .await;
                 let duration = permit.release();
                 metrics.increment_permit_time(duration);
@@ -711,6 +713,7 @@ impl<A: ArtifactClient, C: SP1ProverComponents> SP1RecursionProver<A, C> {
             .await?;
 
         let build_dir = try_build_groth16_artifacts_dir(&wrap_proof.vk, &wrap_proof.proof)
+            .instrument(tracing::info_span!("build groth16 artifacts"))
             .await
             .map_err(TaskError::Fatal)?;
 
@@ -743,17 +746,20 @@ impl<A: ArtifactClient, C: SP1ProverComponents> SP1RecursionProver<A, C> {
                 witness
             };
             let prover = Groth16Bn254Prover::new();
-            let proof = prover.prove(witness, &build_dir);
-            prover
-                .verify(
-                    &proof,
-                    &vkey_hash.as_canonical_biguint(),
-                    &committed_values_digest.as_canonical_biguint(),
-                    &exit_code.as_canonical_biguint(),
-                    &vk_root.as_canonical_biguint(),
-                    &proof_nonce.as_canonical_biguint(),
-                    &build_dir,
-                )
+            let proof = tracing::info_span!("gnark prove")
+                .in_scope(|| prover.prove(witness, &build_dir));
+            tracing::info_span!("gnark verify")
+                .in_scope(|| {
+                    prover.verify(
+                        &proof,
+                        &vkey_hash.as_canonical_biguint(),
+                        &committed_values_digest.as_canonical_biguint(),
+                        &exit_code.as_canonical_biguint(),
+                        &vk_root.as_canonical_biguint(),
+                        &proof_nonce.as_canonical_biguint(),
+                        &build_dir,
+                    )
+                })
                 .map_err(|e| anyhow::anyhow!("Failed to verify groth16 wrap proof: {}", e))?;
             Ok(proof)
         })
@@ -779,7 +785,9 @@ impl<A: ArtifactClient, C: SP1ProverComponents> SP1RecursionProver<A, C> {
             .instrument(tracing::debug_span!("download wrap proof"))
             .await?;
 
-        let build_dir = try_build_plonk_artifacts_dir(&wrap_proof.vk, &wrap_proof.proof).await?;
+        let build_dir = try_build_plonk_artifacts_dir(&wrap_proof.vk, &wrap_proof.proof)
+            .instrument(tracing::info_span!("build plonk artifacts"))
+            .await?;
 
         let plonk_proof = tokio::task::spawn_blocking(move || -> Result<_, anyhow::Error> {
             let SP1WrapProof { vk: wrap_vk, proof: wrap_proof } = wrap_proof;
@@ -810,17 +818,20 @@ impl<A: ArtifactClient, C: SP1ProverComponents> SP1RecursionProver<A, C> {
                 witness
             };
             let prover = PlonkBn254Prover::new();
-            let proof = prover.prove(witness, &build_dir);
-            prover
-                .verify(
-                    &proof,
-                    &vkey_hash.as_canonical_biguint(),
-                    &committed_values_digest.as_canonical_biguint(),
-                    &exit_code.as_canonical_biguint(),
-                    &vk_root.as_canonical_biguint(),
-                    &proof_nonce.as_canonical_biguint(),
-                    &build_dir,
-                )
+            let proof = tracing::info_span!("gnark prove")
+                .in_scope(|| prover.prove(witness, &build_dir));
+            tracing::info_span!("gnark verify")
+                .in_scope(|| {
+                    prover.verify(
+                        &proof,
+                        &vkey_hash.as_canonical_biguint(),
+                        &committed_values_digest.as_canonical_biguint(),
+                        &exit_code.as_canonical_biguint(),
+                        &vk_root.as_canonical_biguint(),
+                        &proof_nonce.as_canonical_biguint(),
+                        &build_dir,
+                    )
+                })
                 .map_err(|e| anyhow::anyhow!("Failed to verify plonk wrap proof: {}", e))?;
             Ok(proof)
         })
@@ -1059,7 +1070,8 @@ impl<C: SP1ProverComponents> ShrinkProver<C> {
                         .append_merkle_proofs_to_witness(input, vec![vk_merkle_proof])?,
                 )
             })?;
-            runtime.run().map_err(|e| TaskError::Fatal(e.into()))?;
+        tracing::info_span!("execute shrink runtime")
+                .in_scope(|| runtime.run().map_err(|e| TaskError::Fatal(e.into())))?;
             runtime.record
         };
 
@@ -1071,6 +1083,7 @@ impl<C: SP1ProverComponents> ShrinkProver<C> {
                 Some(self.verifying_key.clone()),
                 self.permits.clone(),
             )
+            .instrument(tracing::info_span!("prove shrink shard"))
             .await;
         let vk_merkle_proof = self.prover_data.recursion_vks.open(&vk)?.1;
         Ok(SP1RecursionProof { vk: self.verifying_key.clone(), proof, vk_merkle_proof })
@@ -1152,7 +1165,8 @@ impl<C: SP1ProverComponents> WrapProver<C> {
                         .append_merkle_proofs_to_witness(input, vec![vk_merkle_proof.clone()])?,
                 )
             })?;
-            runtime.run().map_err(|e| TaskError::Fatal(e.into()))?;
+        tracing::info_span!("execute wrap runtime")
+                .in_scope(|| runtime.run().map_err(|e| TaskError::Fatal(e.into())))?;
             runtime.record
         };
 
@@ -1164,6 +1178,7 @@ impl<C: SP1ProverComponents> WrapProver<C> {
                 Some(self.verifying_key.clone()),
                 self.permits.clone(),
             )
+            .instrument(tracing::info_span!("prove wrap shard"))
             .await;
 
         Ok(SP1WrapProof { vk: self.verifying_key.clone(), proof })

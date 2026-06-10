@@ -148,9 +148,19 @@ impl<F: Field, A: MachineAir<F>> TraceGenerator<F, A, CpuBackend>
             // Get the public values from the record.
             let public_values = record.public_values::<F>();
 
+            // Measure RSS while both the record and the generated traces are in memory.
+            // This is the peak allocation during trace generation.
+            let rss_with_record = super::rss_mib();
+            tracing::info!(rss_mib = rss_with_record, "tracegen peak (record + traces)");
+
             tx.send((chips_and_traces, public_values)).ok().unwrap();
             // Emphasize that we are dropping the record after sending the traces.
             drop(record);
+
+            // Measure RSS after the record is freed; only the trace data remains.
+            // The difference vs the previous measurement is the record size.
+            let rss_post_drop = super::rss_mib();
+            tracing::info!(rss_mib = rss_post_drop, "tracegen record freed (traces only)");
         });
         // Wait for the traces to be generated and copy them to the target backend.
         let (chips_and_traces, public_values) = rx.await.unwrap();
@@ -287,9 +297,20 @@ impl<F: Field, A: MachineAir<F>> TraceGenerator<F, A, CpuBackend>
 
             // Get the public values from the record.
             let public_values = record.public_values::<F>();
+
+            // Measure RSS while both the record and the generated traces are in memory.
+            // This is the peak allocation during trace generation.
+            let rss_with_record = super::rss_mib();
+            tracing::info!(rss_mib = rss_with_record, "tracegen peak (record + traces)");
+
             tx.send((named_preprocessed_traces, chips_and_traces, public_values)).ok().unwrap();
             // Emphasize that we are dropping the record after sending the traces.
             drop(record);
+
+            // Measure RSS after the record is freed; only the trace data remains.
+            // The difference vs the previous measurement is the record size.
+            let rss_post_drop = super::rss_mib();
+            tracing::info!(rss_mib = rss_post_drop, "tracegen record freed (traces only)");
         });
         // Wait for the traces to be generated and copy them to the target backend.
         let (named_preprocessed_traces, chips_and_traces, public_values) = rx.await.unwrap();

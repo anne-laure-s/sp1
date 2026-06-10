@@ -21,6 +21,24 @@ pub use zerocheck::*;
 
 pub use slop_merkle_tree::Poseidon2KoalaBear16Prover as SP1MerkleTreeProver;
 
+/// Returns the current resident set size of the process in MiB, parsed from /proc/self/status.
+#[cfg(target_os = "linux")]
+fn rss_mib() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        if line.starts_with("VmRSS:") {
+            let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+            return Some(kb / 1024);
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+fn rss_mib() -> Option<u64> {
+    None
+}
+
 #[allow(clippy::disallowed_types)]
 /// The CPU prover components for a jagged PCS prover in SP1.
 pub type SP1InnerPcsProver = StackedPcsProver<SP1MerkleTreeProver, SP1GlobalContext>;

@@ -69,10 +69,27 @@ fn call_docker(args: &[&str], mounts: &[(&str, &str)]) -> Result<()> {
 
 fn prove(system: ProofSystem, data_dir: &str, witness_path: &str) -> Result<Vec<u8>> {
     let output_file = tempfile::NamedTempFile::new()?;
+    let output_path = output_file.path().to_str().unwrap().to_string();
+
+    // Try the native gnark-cli binary first (avoids Docker dependency).
+    let gnark_cli = std::env::var("SP1_GNARK_CLI")
+        .unwrap_or_else(|_| "/sp1/target/release/sp1-recursion-gnark-cli".to_string());
+    if std::path::Path::new(&gnark_cli).exists() {
+        tracing::info!("Running gnark-cli prove ({})", gnark_cli);
+        let result = Command::new(&gnark_cli)
+            .args(["prove", "--system", system.as_str(), data_dir, witness_path, &output_path])
+            .output()?;
+        if !result.status.success() {
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            return Err(anyhow!("gnark-cli prove failed: {stderr}"));
+        }
+        return Ok(std::fs::read(output_file.path())?);
+    }
+
     let mounts = [
         (data_dir, "/circuit"),
         (witness_path, "/witness"),
-        (output_file.path().to_str().unwrap(), "/output"),
+        (&output_path, "/output"),
     ];
     assert_docker();
     call_docker(
@@ -106,6 +123,21 @@ pub fn prove_groth16_bn254(data_dir: &str, witness_path: &str) -> Groth16Bn254Pr
 
 fn build(system: ProofSystem, data_dir: &str) -> Result<()> {
     let circuit_dir = if data_dir.ends_with("dev") { "/circuit_dev" } else { "/circuit" };
+
+    let gnark_cli = std::env::var("SP1_GNARK_CLI")
+        .unwrap_or_else(|_| "/sp1/target/release/sp1-recursion-gnark-cli".to_string());
+    if std::path::Path::new(&gnark_cli).exists() {
+        tracing::info!("Running gnark-cli build ({})", gnark_cli);
+        let result = Command::new(&gnark_cli)
+            .args(["build", "--system", system.as_str(), circuit_dir])
+            .output()?;
+        if !result.status.success() {
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            return Err(anyhow!("gnark-cli build failed: {stderr}"));
+        }
+        return Ok(());
+    }
+
     let mounts = [(data_dir, circuit_dir)];
     assert_docker();
     call_docker(&["build", "--system", system.as_str(), circuit_dir], &mounts)
@@ -133,10 +165,48 @@ fn verify(
     let mut proof_file = tempfile::NamedTempFile::new()?;
     proof_file.write_all(proof.as_bytes())?;
     let output_file = tempfile::NamedTempFile::new()?;
+    let output_path = output_file.path().to_str().unwrap().to_string();
+    let proof_path = proof_file.path().to_str().unwrap().to_string();
+
+    let gnark_cli = std::env::var("SP1_GNARK_CLI")
+        .unwrap_or_else(|_| "/sp1/target/release/sp1-recursion-gnark-cli".to_string());
+    if std::path::Path::new(&gnark_cli).exists() {
+        tracing::info!("Running gnark-cli verify ({})", gnark_cli);
+        let result = Command::new(&gnark_cli)
+            .args([
+                "verify",
+                "--system",
+                system.as_str(),
+                "--data-dir",
+                data_dir,
+                "--proof-path",
+                &proof_path,
+                "--vkey-hash",
+                vkey_hash,
+                "--committed-values-digest",
+                committed_values_digest,
+                "--exit-code",
+                exit_code,
+                "--proof-nonce",
+                proof_nonce,
+                "--vk-root",
+                vk_root,
+                "--output-path",
+                &output_path,
+            ])
+            .output()?;
+        if !result.status.success() {
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            return Err(anyhow!("gnark-cli verify failed: {stderr}"));
+        }
+        let res = std::fs::read_to_string(output_file.path())?;
+        return if res == "OK" { Ok(()) } else { Err(anyhow!(res)) };
+    }
+
     let mounts = [
         (data_dir, "/circuit"),
-        (proof_file.path().to_str().unwrap(), "/proof"),
-        (output_file.path().to_str().unwrap(), "/output"),
+        (&proof_path, "/proof"),
+        (&output_path, "/output"),
     ];
     assert_docker();
     call_docker(

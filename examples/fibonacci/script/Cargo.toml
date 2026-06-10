@@ -40,5 +40,13 @@ name = "network"
 path = "bin/network.rs"
 
 [[bin]]
+name = "bench_modes"
+path = "bin/bench_modes.rs"
+
+[[bin]]
+name = "bench_keccak"
+path = "bin/bench_keccak.rs"
+
+[[bin]]
 name = "fibonacci-script"
 path = "src/main.rs"
